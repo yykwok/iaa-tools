@@ -118,20 +118,70 @@ test('Pangle ignores an iOS namesake and queries slots only for the matching And
 });
 
 test('Liftoff reuses a placement by name, format and auction type using its Reference ID', async t => {
+    const existing = [
+        { name: 'Example_reward', type: 'rewarded', referenceID: 'REWARDED-100', isHBParticipation: true },
+        { name: 'MAX_Interstitial_Waterfall', type: 'interstitial', referenceID: 'WATERFALL-100', isHBParticipation: false },
+    ];
+    let rejectBanner = true;
+    const calls = mockFetch(t, (url, body, method) => {
+        if (url.hostname === 'auth-api.vungle.com') return { token: 'test-token' };
+        if (url.pathname.endsWith('/applications')) {
+            return [{ id: 'liftoff-app', vungleAppId: 'liftoff-sdk-app', platform: 'android', store: { id: input.storeId } }];
+        }
+        if (method === 'GET') {
+            assert.equal(url.searchParams.get('application'), 'liftoff-app');
+            return existing;
+        }
+        assert.equal(body.application, 'liftoff-sdk-app');
+        assert.equal(body.isHBParticipation, true);
+        if (body.type === 'banner') {
+            assert.deepEqual(body.banner, { adRefreshDuration: 30 });
+            if (rejectBanner) {
+                rejectBanner = false;
+                return Response.json({}, { status: 400 });
+            }
+        }
+        const placement = { ...body, referenceID: `CREATED-${body.type}` };
+        existing.push(placement);
+        return placement;
+    });
+    const options = { ...input, mode: 'bidding' };
+    const env = { LIFTOFF_SECRET_TOKEN: 'test' };
+    const result = await createLiftoff(options, env);
+    assert.equal(result.vungle_app_id, 'liftoff-sdk-app');
+    assert.equal(result.placements.reward.id, 'REWARDED-100');
+    assert.equal(result.placements.inter.status, 'created');
+    assert.equal(result.placements.banner.status, 'failed');
+    assert.equal(calls.filter(call => call.method === 'POST').length, 2);
+    calls.length = 0;
+    const retry = await createLiftoff(options, env);
+    assert.equal(retry.placements.inter.id, result.placements.inter.id);
+    assert.equal(retry.placements.inter.status, 'existing');
+    assert.equal(retry.placements.banner.id, 'CREATED-banner');
+    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.body.type), ['banner']);
+    calls.length = 0;
+    const repeated = await createLiftoff(options, env);
+    assert.ok(Object.values(repeated.placements).every(slot => slot.status === 'existing'));
+    assert.equal(calls.filter(call => call.method === 'POST').length, 0);
+});
+
+test('Liftoff leaves a conflicting placement intact and reports unconfirmed bidding', async t => {
     const calls = mockFetch(t, (url, body, method) => {
         if (url.hostname === 'auth-api.vungle.com') return { token: 'test-token' };
         if (url.pathname.endsWith('/applications')) return [{ id: 'liftoff-app', platform: 'android', store: { id: input.storeId } }];
         if (method === 'GET') return [
-            { name: 'Example_reward', type: 'rewarded', referenceID: 'REWARDED-100', isHBParticipation: true },
-            { name: 'MAX_Interstitial_Waterfall', type: 'interstitial', referenceID: 'WATERFALL-100', isHBParticipation: false },
+            { name: 'MAX_Rewarded', type: 'rewarded', referenceID: 'WATERFALL-1', isHBParticipation: false },
+            { name: 'MAX_Banner', type: 'banner', referenceID: 'BANNER-1', isHBParticipation: true },
         ];
-        assert.equal(body.isHBParticipation, true);
-        return { referenceID: 'CREATED-100' };
+        assert.equal(body.type, 'interstitial');
+        return { referenceID: 'CREATED-1', isHBParticipation: false };
     });
     const result = await createLiftoff({ ...input, mode: 'bidding' }, { LIFTOFF_SECRET_TOKEN: 'test' });
-    assert.equal(result.placements.reward.id, 'REWARDED-100');
-    assert.equal(result.placements.inter.status, 'created');
-    assert.equal(calls.filter(call => call.method === 'POST').length, 2);
+    assert.match(result.placements.reward.message, /已有同名/);
+    assert.match(result.placements.inter.message, /尚未确认.*竞价/);
+    assert.equal(result.placements.inter.id, undefined);
+    assert.equal(result.placements.banner.id, 'BANNER-1');
+    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.body.type), ['interstitial']);
 });
 
 test('Unity returns Game ID and confirms created placement keys as bidding', async t => {

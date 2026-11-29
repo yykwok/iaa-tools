@@ -50,11 +50,18 @@ export async function createLiftoff(input, env) {
         const names = [preferredName, `${created.name || input.app_name}_${['reward', 'inter', 'banner'][index]}`];
         const slot = findOne(current, row => names.includes(row.name) && row.type === type &&
             !row.archived && Boolean(row.isHBParticipation) === bidding, ' Liftoff 广告位');
+        if (!slot && current.some(row => row.name === preferredName && !row.archived)) {
+            throw new AdError('Liftoff 已有同名广告位，请在后台核对格式和竞价状态。', 409);
+        }
         const placement = slot || await fetchJSON(service, base + '/placements', bearerOptions(token, {
-            application: parentId, name: preferredName, type, isHBParticipation: bidding,
+            application: appId, name: preferredName, type, isHBParticipation: bidding,
+            ...(type === 'banner' ? { banner: { adRefreshDuration: 30 } } : {}),
         }));
+        if (bidding && placement?.isHBParticipation !== true) {
+            throw new AdError('Liftoff 尚未确认此广告位的竞价状态，请在后台核对。');
+        }
         const id = requiredId(placement?.referenceID, 'Liftoff Reference ID');
-        return { id, name: placement.name || name, status: slot ? 'existing' : 'created' };
+        return { id, name: placement.name || preferredName, status: slot ? 'existing' : 'created' };
     });
     return { vungle_app_id: appId, app_name: created.name || input.app_name, is_app_exists: Boolean(app), placements };
 }

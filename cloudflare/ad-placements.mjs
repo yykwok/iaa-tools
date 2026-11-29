@@ -87,6 +87,10 @@ export default {
                     return fail('Unity 激励视频状态暂时无法查询。', 502);
                 }
             }
+            if (provider === 'liftoff') {
+                if (!env.LIFTOFF_SECRET_TOKEN) return fail('Cloudflare 尚未配置 Liftoff Secret Token。', 503);
+                return json({ code: 200, message: 'Liftoff 凭据已配置，可以返回建位页面。' });
+            }
             return json({ code: 200, message: 'Access 登录成功，请返回建位页面。' });
         }
         if (request.method !== 'POST') return fail('该接口仅接受 POST。', 405);
