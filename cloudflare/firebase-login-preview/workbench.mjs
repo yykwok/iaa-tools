@@ -81,7 +81,12 @@ async function originResponse(request, env, url) {
   response = safeResponse(response);
   if (isPreview && response.ok) {
     const mime = previewTypes[path.split('.').at(-1)];
-    if (mime) response.headers.set('Content-Type', mime);
+    if (mime) response.headers.set('Content-Type', mime + (mime.startsWith('text/') ? '; charset=utf-8' : ''));
+    if (mime === 'text/html') {
+      // Raw GitHub files are sandboxed as downloads. Render this fixed repository as our workbench.
+      response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+      response.headers.delete('Content-Disposition');
+    }
   }
   if (request.method !== 'GET' || !response.ok) return response;
   if (url.pathname === '/aab/sheet-import.js') {
