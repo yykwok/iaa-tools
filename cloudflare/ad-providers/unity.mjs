@@ -1,23 +1,7 @@
 import { AdError, collectSlots, fetchResponse, findOne, requiredId } from './shared.mjs';
 
 const unityFormats = [
-    {
-        adFormat: 'rewarded',
-        adFormatConfigurations: {
-            name: 'coins',
-            value: 1,
-            adminSettings: {
-                allowSkip: false,
-                allowSkipInSeconds: 5,
-                videoPlayableSkipInSeconds: 5,
-                closeTimerDuration: 5,
-                tapsToClose: 2,
-                muteVideo: true,
-                disableVideoControlsFade: true,
-                useCloseIconInsteadOfSkipIcon: true,
-            },
-        },
-    },
+    { adFormat: 'rewarded' },
     { adFormat: 'interstitial' },
     { adFormat: 'banner', adFormatConfigurations: { bannerRefreshRate: 10 } },
 ];
@@ -60,12 +44,6 @@ async function unityBadRequest(response, phase, secrets) {
         (requestId ? `（Unity 请求编号 ${requestId}）` : '');
 }
 
-class UnityValidationUnconfirmed extends AdError {
-    constructor() {
-        super('Unity Ads 未确认参数校验模式。请先核对现有激励视频，再提交建位。', 409);
-    }
-}
-
 function unityPublisher(env) {
     if (!/^\d+$/.test(env.UNITY_ORG_ID || '') || !env.UNITY_KEY_ID || !env.UNITY_SECRET_KEY) {
         throw new AdError('Cloudflare 尚未配置 Unity Ads 发布商凭据。', 503);
@@ -83,13 +61,10 @@ function unityPublisher(env) {
         async function send() {
             try {
                 const response = await fetchResponse('Unity Ads', base + path, options);
-                if (path.endsWith('?dryrun=true') && response.headers.get('x-dry-run') !== 'true') {
-                    throw new UnityValidationUnconfirmed();
-                }
                 return response.json().catch(() => null);
             } catch (error) {
                 if (error.response?.status === 400) {
-                    const phase = path.endsWith('?dryrun=true') ? '参数校验' : body === undefined ? '查询' : '创建';
+                    const phase = body === undefined ? '查询' : '创建';
                     error.message = await unityBadRequest(error.response, phase, [env.UNITY_SECRET_KEY, env.UNITY_KEY_ID, credentials]);
                 }
                 throw error;
@@ -134,25 +109,6 @@ export async function checkUnityRewarded(applicationId, env) {
     };
 }
 
-async function validateRewarded(call, path, fields) {
-    const validationPath = path + '?dryrun=true';
-    try {
-        await call(validationPath, fields);
-        return fields;
-    } catch (error) {
-        if (error.response?.status !== 400) throw error;
-    }
-    // The placement request can omit adFormatConfigurations and use Unity defaults.
-    const defaults = { name: fields.name, adFormat: fields.adFormat };
-    try {
-        await call(validationPath, defaults);
-        return defaults;
-    } catch (error) {
-        if (error.response?.status !== 400) throw error;
-        throw new AdError(`Unity Ads 拒绝了自定义和默认激励视频配置。${error.message}`);
-    }
-}
-
 export async function createUnity(input, env) {
     const call = unityPublisher(env);
     const platform = input.platform === 'ios' ? 'iOS' : 'Android';
@@ -193,23 +149,17 @@ export async function createUnity(input, env) {
         const exact = findOne(candidates, row => names.includes(row.name), ' Unity 竞价广告位');
         const slot = exact || findOne(candidates, () => true, ' Unity 竞价广告位');
         if (slot) return { id: requiredId(slot.placementId, 'Unity Placement ID'), name: slot.name, status: 'existing' };
-        if (current.some(row => row.adFormat === adFormat && names.includes(row.name))) {
+        const samePlacement = row => row.adFormat === adFormat && (names.includes(row.name) || names.includes(row.key));
+        if (current.some(samePlacement)) {
             throw new AdError('已有同名广告位，未确认其竞价状态。请在 Unity 控制台核对。');
         }
 
-        let fields = { name, ...format };
         if (adFormat === 'rewarded') {
-            try {
-                fields = await validateRewarded(call, path, fields);
-            } catch (error) {
-                if (!(error instanceof UnityValidationUnconfirmed)) throw error;
-                const confirmed = findOne(await listBidders(), row => row.adFormat === adFormat &&
-                    names.includes(row.name), ' Unity 激励视频竞价广告位');
-                if (!confirmed) throw error;
-                return { id: requiredId(confirmed.placementId, 'Unity Placement ID'), name: confirmed.name, status: 'existing' };
-            }
+            const archived = await call(path + '?isArchived=true');
+            if (!Array.isArray(archived)) throw new AdError('Unity Ads 未返回可查重的归档广告位列表。');
+            if (archived.some(samePlacement)) throw new AdError('Unity 已有同名归档激励视频，请在后台核对是否恢复。', 409);
         }
-        const placement = await call(path, fields);
+        const placement = await call(path, { name, ...format });
         return { id: requiredId(placement?.key, 'Unity Placement ID'), name, status: 'pending' };
     });
 
