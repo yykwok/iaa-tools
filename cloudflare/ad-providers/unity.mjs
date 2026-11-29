@@ -60,7 +60,13 @@ async function unityBadRequest(response, phase, secrets) {
         (requestId ? `（Unity 请求编号 ${requestId}）` : '');
 }
 
-export async function createUnity(input, env) {
+class UnityValidationUnconfirmed extends AdError {
+    constructor() {
+        super('Unity Ads 未确认参数校验模式。请先核对现有激励视频，再提交建位。', 409);
+    }
+}
+
+function unityPublisher(env) {
     if (!/^\d+$/.test(env.UNITY_ORG_ID || '') || !env.UNITY_KEY_ID || !env.UNITY_SECRET_KEY) {
         throw new AdError('Cloudflare 尚未配置 Unity Ads 发布商凭据。', 503);
     }
@@ -78,7 +84,7 @@ export async function createUnity(input, env) {
             try {
                 const response = await fetchResponse('Unity Ads', base + path, options);
                 if (path.endsWith('?dryrun=true') && response.headers.get('x-dry-run') !== 'true') {
-                    throw new AdError('Unity Ads 未确认参数校验模式，请核对激励视频广告位状态。');
+                    throw new UnityValidationUnconfirmed();
                 }
                 return response.json().catch(() => null);
             } catch (error) {
@@ -103,7 +109,52 @@ export async function createUnity(input, env) {
         queue = response.catch(() => {});
         return response;
     }
+    return call;
+}
 
+export async function checkUnityRewarded(applicationId, env) {
+    if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(applicationId)) {
+        throw new AdError('请输入有效的 Unity Application ID。', 400);
+    }
+    const call = unityPublisher(env);
+    const rows = await call(`/applications/${applicationId}/placements?isArchived=false`);
+    if (!Array.isArray(rows)) throw new AdError('Unity Ads 未返回应用广告位列表。');
+    const rewarded = rows.filter(row => row.adFormat === 'rewarded');
+    const bidders = rewarded.length ? await call('/placements') : [];
+    if (!Array.isArray(bidders)) throw new AdError('Unity Ads 未返回可核对的竞价广告位列表。');
+    return {
+        application_id: applicationId,
+        rewarded: rewarded.map(({ key, name, gameId, status }) => ({
+            placement_id: key,
+            name,
+            status,
+            bidding: bidders.some(row => row.placementType === 'bidding' && row.placementId === key &&
+                row.adFormat === 'rewarded' && String(row.gameId) === String(gameId)),
+        })),
+    };
+}
+
+async function validateRewarded(call, path, fields) {
+    const validationPath = path + '?dryrun=true';
+    try {
+        await call(validationPath, fields);
+        return fields;
+    } catch (error) {
+        if (error.response?.status !== 400) throw error;
+    }
+    // The placement request can omit adFormatConfigurations and use Unity defaults.
+    const defaults = { name: fields.name, adFormat: fields.adFormat };
+    try {
+        await call(validationPath, defaults);
+        return defaults;
+    } catch (error) {
+        if (error.response?.status !== 400) throw error;
+        throw new AdError(`Unity Ads 拒绝了自定义和默认激励视频配置。${error.message}`);
+    }
+}
+
+export async function createUnity(input, env) {
+    const call = unityPublisher(env);
     const platform = input.platform === 'ios' ? 'iOS' : 'Android';
     const apps = await call('/applications');
     if (!Array.isArray(apps)) throw new AdError('Unity Ads 未返回应用列表，已暂停创建。');
@@ -148,19 +199,14 @@ export async function createUnity(input, env) {
 
         let fields = { name, ...format };
         if (adFormat === 'rewarded') {
-            const validationPath = path + '?dryrun=true';
             try {
-                await call(validationPath, fields);
+                fields = await validateRewarded(call, path, fields);
             } catch (error) {
-                if (error.response?.status !== 400) throw error;
-                // The placement request can omit adFormatConfigurations and use Unity defaults.
-                fields = { name, adFormat };
-                try {
-                    await call(validationPath, fields);
-                } catch (defaultError) {
-                    if (defaultError.response?.status !== 400) throw defaultError;
-                    throw new AdError(`Unity Ads 拒绝了自定义和默认激励视频配置。${defaultError.message}`);
-                }
+                if (!(error instanceof UnityValidationUnconfirmed)) throw error;
+                const confirmed = findOne(await listBidders(), row => row.adFormat === adFormat &&
+                    names.includes(row.name), ' Unity 激励视频竞价广告位');
+                if (!confirmed) throw error;
+                return { id: requiredId(confirmed.placementId, 'Unity Placement ID'), name: confirmed.name, status: 'existing' };
             }
         }
         const placement = await call(path, fields);

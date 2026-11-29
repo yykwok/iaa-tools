@@ -5,7 +5,7 @@ import { createMintegral } from './ad-providers/mintegral.mjs';
 import { createIronSource } from './ad-providers/ironsource.mjs';
 import { createLiftoff } from './ad-providers/liftoff.mjs';
 import { createPangle } from './ad-providers/pangle.mjs';
-import { createUnity } from './ad-providers/unity.mjs';
+import { checkUnityRewarded, createUnity } from './ad-providers/unity.mjs';
 import { validateInput } from './ad-providers/input.mjs';
 import { AdError } from './ad-providers/shared.mjs';
 
@@ -77,7 +77,18 @@ export default {
         if (url.origin !== origin || !Object.hasOwn(providers, provider)) return fail('未找到广告位接口。', 404);
         if (!(await accessAllowed(request, env))) return fail('请先登录 Cloudflare Access。', 401);
 
-        if (request.method === 'GET') return json({ code: 200, message: 'Access 登录成功，请返回建位页面。' });
+        if (request.method === 'GET') {
+            const applicationId = url.searchParams.get('check_rewarded');
+            if (provider === 'unity' && applicationId !== null) {
+                try {
+                    return json({ code: 200, data: await checkUnityRewarded(applicationId, env) });
+                } catch (error) {
+                    if (error instanceof AdError) return fail(error.message, error.status);
+                    return fail('Unity 激励视频状态暂时无法查询。', 502);
+                }
+            }
+            return json({ code: 200, message: 'Access 登录成功，请返回建位页面。' });
+        }
         if (request.method !== 'POST') return fail('该接口仅接受 POST。', 405);
         if (request.headers.get('Origin') !== origin) return fail('请求来源不正确。', 403);
         if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) {

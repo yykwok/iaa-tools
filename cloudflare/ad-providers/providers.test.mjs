@@ -5,7 +5,7 @@ import { createIronSource } from './ironsource.mjs';
 import { createLiftoff } from './liftoff.mjs';
 import { createMintegral } from './mintegral.mjs';
 import { createPangle } from './pangle.mjs';
-import { createUnity } from './unity.mjs';
+import { checkUnityRewarded, createUnity } from './unity.mjs';
 import { validateInput } from './input.mjs';
 
 const input = { app_name: 'Example', platform: 'android', storeId: 'org.example.game' };
@@ -268,4 +268,48 @@ test('Unity uses platform defaults when only the default rewarded payload passes
     assert.equal(result.placements.banner.status, 'existing');
     assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.url.searchParams.has('dryrun')),
         [true, true, false]);
+});
+
+test('Unity reconciles an unmarked rewarded validation response without a second write', async t => {
+    const app = { id: 'application', gameId: 345, name: 'Example', platform: 'Android', storeId: input.storeId };
+    const bidders = ['interstitial', 'banner'].map(adFormat => ({
+        name: adFormat, adFormat, placementType: 'bidding', placementId: adFormat, gameId: 345, platform: 'Android',
+    }));
+    const calls = mockFetch(t, (url, body, method) => {
+        if (url.pathname.endsWith('/applications')) return [app];
+        if (method === 'GET') return bidders;
+        assert.equal(url.searchParams.get('dryrun'), 'true');
+        if (body.adFormatConfigurations) return Response.json({}, { status: 400 });
+        bidders.push({ ...body, placementType: 'bidding', placementId: 'saved-rewarded', gameId: 345, platform: 'Android' });
+        return Response.json({ key: 'saved-rewarded' }, { status: 201 });
+    });
+    const env = { UNITY_ORG_ID: '12', UNITY_KEY_ID: 'test-key', UNITY_SECRET_KEY: 'test-secret' };
+    const result = await createUnity(input, env);
+    assert.equal(result.placements.reward.id, 'saved-rewarded');
+    assert.equal(result.placements.reward.status, 'existing');
+    const posts = calls.filter(call => call.method === 'POST');
+    assert.equal(posts.length, 2);
+    assert.ok(posts.every(call => call.url.searchParams.get('dryrun') === 'true'));
+});
+
+test('Unity reads existing rewarded placements and matches bidding IDs by game without writing', async t => {
+    const applicationId = '12345678-1234-1234-1234-123456789abc';
+    const calls = mockFetch(t, (url, body, method) => {
+        assert.equal(method, 'GET');
+        if (url.pathname.endsWith('/applications/' + applicationId + '/placements')) {
+            return [
+                { key: 'saved-rewarded', name: 'MAX_Rewarded', adFormat: 'rewarded', gameId: 345, status: 'active' },
+                { key: 'other-format', adFormat: 'banner', gameId: 345 },
+            ];
+        }
+        return [
+            { placementId: 'saved-rewarded', adFormat: 'rewarded', gameId: 345, placementType: 'bidding' },
+            { placementId: 'other-format', adFormat: 'banner', gameId: 999, placementType: 'bidding' },
+        ];
+    });
+    const env = { UNITY_ORG_ID: '12', UNITY_KEY_ID: 'test-key', UNITY_SECRET_KEY: 'test-secret' };
+    assert.deepEqual((await checkUnityRewarded(applicationId, env)).rewarded,
+        [{ placement_id: 'saved-rewarded', name: 'MAX_Rewarded', status: 'active', bidding: true }]);
+    await assert.rejects(checkUnityRewarded('../placements', env), { status: 400 });
+    assert.equal(calls.length, 2);
 });
