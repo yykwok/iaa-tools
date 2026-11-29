@@ -143,7 +143,13 @@ export async function requestPlacements(provider, input) {
     }
 
     if (!response.ok || payload?.code !== 200) {
-        const message = typeof payload?.message === 'string' ? payload.message.trim() : '';
+        if (sameOrigin && response.status === 401 && payload?.error === '请先登录。') {
+            const error = new Error('请在新标签页重新登录工作台，再返回本页重试。');
+            error.loginPath = '/__auth/login';
+            throw error;
+        }
+        const detail = payload?.message ?? payload?.error;
+        const message = typeof detail === 'string' ? detail.trim() : '';
         if (message) throw new Error(message);
         if (Number.isInteger(payload?.code) && payload.code !== 200) {
             throw new Error(`建位接口返回错误（${payload.code}）。`);

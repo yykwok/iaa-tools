@@ -1,4 +1,4 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
 import { resultView } from './results.js';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
@@ -85,7 +85,7 @@ for (const platform of platforms) {
     toggle.setAttribute('aria-controls', body.id);
     button.textContent = provider.manual ? '整理 ID' : '创建或复用广告位';
     link.href = provider.manual ? 'https://publisher.moloco.cloud/' : provider.endpoint;
-    link.textContent = provider.manual ? '打开 Moloco 后台' : '检查接口或登录 Access';
+    link.textContent = provider.manual ? '打开 Moloco 后台' : '检查接口';
 
     for (const field of fields || []) options.append(document.getElementById(field).content.cloneNode(true));
     for (const input of form.querySelectorAll('[name="link_store"], [name="taxonomy"], [name="store_id"]')) {
@@ -124,7 +124,13 @@ for (const platform of platforms) {
         result.showStatus('正在提交建位请求…', 'pending');
         try {
             result.showResult(await requestPlacements(provider, input), input, category);
+            link.href = provider.endpoint;
+            link.textContent = '检查接口';
         } catch (error) {
+            if (error.loginPath) {
+                link.href = error.loginPath;
+                link.textContent = '重新登录工作台';
+            }
             result.showStatus(error.message, 'error');
         } finally {
             button.disabled = false;

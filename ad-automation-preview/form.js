@@ -1,10 +1,11 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
 import { resultView } from './results.js';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const form = document.getElementById('adForm');
 const result = document.getElementById('result-box');
 const button = document.getElementById('submitBtn');
+const accessLink = document.getElementById('access-link');
 enhanceForm(form);
 const providerName = form.dataset.provider;
 const provider = form.dataset.worker === 'true'
@@ -56,7 +57,15 @@ form.addEventListener('submit', async event => {
     showStatus('正在提交建位请求…', 'pending');
     try {
         showResult(await requestPlacements(provider, input), input, category);
+        if (accessLink) {
+            accessLink.href = provider.endpoint;
+            accessLink.textContent = '检查接口';
+        }
     } catch (error) {
+        if (accessLink && error.loginPath) {
+            accessLink.href = error.loginPath;
+            accessLink.textContent = '重新登录工作台';
+        }
         showStatus(error.message, 'error');
     } finally {
         button.disabled = false;

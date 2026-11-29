@@ -1,4 +1,4 @@
-import { workerEndpoint } from './providers.js';
+import { workerEndpoint } from './providers.js?v=login1';
 
 const pages = {
     admob: {
@@ -66,6 +66,6 @@ if (Object.hasOwn(pages, name)) {
         storeUrl.required = true;
         document.querySelector('label[for="downloadUrl"]').textContent = 'App Store 或 Google Play 链接';
     }
-    await import('./form.js?v=glass2');
+    await import('./form.js?v=login1');
     form.hidden = false;
 }
