@@ -146,8 +146,23 @@ export async function createUnity(input, env) {
             throw new AdError('已有同名广告位，未确认其竞价状态。请在 Unity 控制台核对。');
         }
 
-        const fields = { name, ...format };
-        if (adFormat === 'rewarded') await call(path + '?dryrun=true', fields);
+        let fields = { name, ...format };
+        if (adFormat === 'rewarded') {
+            const validationPath = path + '?dryrun=true';
+            try {
+                await call(validationPath, fields);
+            } catch (error) {
+                if (error.response?.status !== 400) throw error;
+                // The placement request can omit adFormatConfigurations and use Unity defaults.
+                fields = { name, adFormat };
+                try {
+                    await call(validationPath, fields);
+                } catch (defaultError) {
+                    if (defaultError.response?.status !== 400) throw defaultError;
+                    throw new AdError(`Unity Ads 拒绝了自定义和默认激励视频配置。${defaultError.message}`);
+                }
+            }
+        }
         const placement = await call(path, fields);
         return { id: requiredId(placement?.key, 'Unity Placement ID'), name, status: 'pending' };
     });

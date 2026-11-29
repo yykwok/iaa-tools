@@ -242,5 +242,30 @@ test('Unity reports a rewarded validation error without creating the placement o
     assert.doesNotMatch(result.placements.reward.message, /test-secret/);
     assert.equal(result.placements.inter.status, 'existing');
     assert.equal(result.placements.banner.status, 'existing');
-    assert.equal(calls.filter(call => call.method === 'POST').length, 1);
+    assert.equal(calls.filter(call => call.method === 'POST').length, 2);
+});
+
+test('Unity uses platform defaults when only the default rewarded payload passes validation', async t => {
+    const app = { id: 'application', gameId: 345, name: 'Example', platform: 'Android', storeId: input.storeId };
+    const bidders = ['interstitial', 'banner'].map(adFormat => ({
+        name: adFormat, adFormat, placementType: 'bidding', placementId: adFormat, gameId: 345, platform: 'Android',
+    }));
+    const calls = mockFetch(t, (url, body, method) => {
+        if (url.pathname.endsWith('/applications')) return [app];
+        if (method === 'GET') return bidders;
+        if (body.adFormatConfigurations) return Response.json({ error: 'Bad Request' }, { status: 400 });
+        assert.deepEqual(body, { name: 'MAX_Rewarded', adFormat: 'rewarded' });
+        if (url.searchParams.get('dryrun') === 'true') return Response.json({}, { headers: { 'x-dry-run': 'true' } });
+        const placementId = 'rewarded-key';
+        bidders.push({ ...body, placementType: 'bidding', placementId, gameId: 345, platform: 'Android' });
+        return { key: placementId };
+    });
+    const env = { UNITY_ORG_ID: '12', UNITY_KEY_ID: 'test-key', UNITY_SECRET_KEY: 'test-secret' };
+    const result = await createUnity(input, env);
+    assert.equal(result.placements.reward.id, 'rewarded-key');
+    assert.equal(result.placements.reward.status, 'created');
+    assert.equal(result.placements.inter.status, 'existing');
+    assert.equal(result.placements.banner.status, 'existing');
+    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.url.searchParams.has('dryrun')),
+        [true, true, false]);
 });
