@@ -1,4 +1,5 @@
 import { loginPage, loginStyle, loginScript, signedInPage } from './login-assets.mjs';
+import { serveWorkbench } from './workbench.mjs';
 
 const cookie = '__Host-yyk-session';
 const lifetime = 8 * 60 * 60;
@@ -157,7 +158,11 @@ async function startSession(request, env) {
 }
 
 async function serve(request, env) {
-  const { pathname, origin } = new URL(request.url);
+  const url = new URL(request.url);
+  const { pathname, origin } = url;
+  if (env.WORKBENCH_HOST && url.hostname !== env.WORKBENCH_HOST) {
+    return new Response(null, { status: 404, headers });
+  }
   const reading = request.method === 'GET' || request.method === 'HEAD';
   const publicAsset = reading && loginAsset(pathname);
   if (publicAsset) return publicAsset;
@@ -181,6 +186,7 @@ async function serve(request, env) {
     return api || !reading ? Response.json({ error: '请先登录。' }, { status: 401, headers }) : redirect('/__auth/login');
   }
   if (pathname === '/api/session' && reading) return Response.json({ authenticated: true }, { headers });
+  if (env.WORKBENCH_MODE) return serveWorkbench(request, env, url);
   if (pathname === '/' && reading) return page(signedInPage);
   return new Response(null, { status: 404, headers });
 }
