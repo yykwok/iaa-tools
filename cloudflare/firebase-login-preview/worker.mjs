@@ -115,13 +115,13 @@ async function allowAttempt(request, env) {
 
 async function startSession(request, env) {
   if (!env.FIREBASE_API_KEY || !env.ALLOWED_FIREBASE_UIDS?.trim()) {
-    return page(loginPage('账号配置中，请稍后再试。'), 503);
+    return page(loginPage('Coming soon. Pls try again later.'), 503);
   }
   if (!(await allowAttempt(request, env))) {
-    return page(loginPage('登录尝试过多，请一分钟后再试。'), 429, { 'Retry-After': '60' });
+    return page(loginPage('Wait, wait, wait!! Too many tries.'), 429, { 'Retry-After': '60' });
   }
   const credentials = await readCredentials(request);
-  if (!credentials) return page(loginPage('请输入有效的邮箱和密码。'), 400);
+  if (!credentials) return page(loginPage('Those details don’t look quite right.'), 400);
   const endpoint = new URL('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword');
   endpoint.searchParams.set('key', env.FIREBASE_API_KEY);
   const result = await fetch(endpoint, {
@@ -132,13 +132,13 @@ async function startSession(request, env) {
   });
   const account = await result.json();
   if (result.status === 429 || account.error?.message === 'TOO_MANY_ATTEMPTS_TRY_LATER') {
-    return page(loginPage('登录尝试过多，请稍后再试。'), 429);
+    return page(loginPage('Wait, wait, wait!! Too many tries.'), 429);
   }
   if (result.status >= 500 || result.status === 403) {
-    return page(loginPage('登录服务暂时不可用，请稍后再试。'), 503);
+    return page(loginPage('Sign-in is taking a little break. Pls try again later.'), 503);
   }
   if (!(result.ok && account.idToken && allows(account.localId, env))) {
-    return page(loginPage('邮箱或密码有误，或该账号尚未获准登录。'), 401);
+    return page(loginPage('Pls check your details and try again.'), 401);
   }
 
   // Firebase returned the account identity over HTTPS. The site issues its own revocable session.
@@ -191,7 +191,7 @@ export default {
       return await serve(request, env);
     } catch {
       // Never log login form bodies, upstream responses, or cookies.
-      return page(loginPage('服务暂时不可用，请稍后再试。'), 503);
+      return page(loginPage('Something went wrong. Pls try again later.'), 503);
     }
   },
 };
