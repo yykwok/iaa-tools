@@ -1,6 +1,17 @@
 import { AdError, collectSlots, fetchJSON, findOne, requiredId } from './shared.mjs';
 
-const adTypes = ['rewarded', 'interstitial', 'banner'];
+const unityFormats = [
+    { adFormat: 'rewarded', adFormatConfigurations: { name: 'coins', value: 1 } },
+    { adFormat: 'interstitial' },
+    { adFormat: 'banner', adFormatConfigurations: { bannerRefreshRate: 10 } },
+];
+
+function unityRetryDelay(retryAfter) {
+    if (retryAfter === null) return 1000;
+    if (/^\d+$/.test(retryAfter)) return Number(retryAfter) * 1000;
+    const retryAt = Date.parse(retryAfter);
+    return Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 1000;
+}
 
 export async function createUnity(input, env) {
     if (!/^\d+$/.test(env.UNITY_ORG_ID || '') || !env.UNITY_KEY_ID || !env.UNITY_SECRET_KEY) {
@@ -11,9 +22,25 @@ export async function createUnity(input, env) {
         Authorization: 'Basic ' + btoa(`${env.UNITY_KEY_ID}:${env.UNITY_SECRET_KEY}`),
         'Content-Type': 'application/json',
     };
-    const call = (path, body) => fetchJSON('Unity Ads', base + path, body
-        ? { method: 'POST', headers, body: JSON.stringify(body) }
-        : { headers });
+    // Unity Ads can throttle parallel requests from the same publisher.
+    let queue = Promise.resolve();
+    function call(path, body) {
+        const options = body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) };
+        const send = () => fetchJSON('Unity Ads', base + path, options);
+        const response = queue.then(async () => {
+            try {
+                return await send();
+            } catch (error) {
+                if (error.retryAfter === undefined) throw error;
+                const delay = unityRetryDelay(error.retryAfter);
+                if (delay > 5000) throw error;
+                await new Promise(resolve => setTimeout(resolve, delay));
+                return send();
+            }
+        });
+        queue = response.catch(() => {});
+        return response;
+    }
 
     const platform = input.platform === 'ios' ? 'iOS' : 'Android';
     const apps = await call('/applications');
@@ -46,7 +73,8 @@ export async function createUnity(input, env) {
     const [bidders, current] = await Promise.all([listBidders(), call(path + '?isArchived=false')]);
     if (!Array.isArray(current)) throw new AdError('Unity Ads 未返回可查重的应用广告位列表。');
     const placements = await collectSlots(async (name, index) => {
-        const adFormat = adTypes[index];
+        const format = unityFormats[index];
+        const { adFormat } = format;
         const names = [name, `${created.name || input.app_name}_${adFormat}`];
         const candidates = bidders.filter(row => row.adFormat === adFormat);
         const exact = findOne(candidates, row => names.includes(row.name), ' Unity 竞价广告位');
@@ -56,7 +84,7 @@ export async function createUnity(input, env) {
             throw new AdError('已有同名广告位，未确认其竞价状态。请在 Unity 控制台核对。');
         }
 
-        const placement = await call(path, { name, adFormat });
+        const placement = await call(path, { name, ...format });
         return { id: requiredId(placement?.key, 'Unity Placement ID'), name, status: 'pending' };
     });
 

@@ -159,3 +159,57 @@ test('Unity returns Game ID and confirms created placement keys as bidding', asy
     assert.equal(result.placements.inter.id, undefined);
     assert.equal(result.placements.inter.status, 'failed');
 });
+
+test('Unity retries a throttled request and fills only missing placements with format-specific settings', async t => {
+    const app = { id: 'application', gameId: 345, name: 'Example', platform: 'Android', storeId: input.storeId };
+    const bidders = [
+        { name: 'MAX_Interstitial', adFormat: 'interstitial', placementType: 'bidding', placementId: 'inter-key', gameId: 345, platform: 'Android' },
+    ];
+    let throttled = false;
+    let inFlight = 0;
+    let peak = 0;
+    const calls = mockFetch(t, async (url, body, method) => {
+        peak = Math.max(peak, ++inFlight);
+        await Promise.resolve();
+        inFlight--;
+
+        if (url.pathname.endsWith('/applications')) {
+            assert.equal(method, 'GET');
+            return [app];
+        }
+        if (!url.pathname.includes('/applications/')) return bidders;
+        if (method === 'GET') return bidders;
+        if (body.adFormat === 'rewarded') {
+            assert.deepEqual(body.adFormatConfigurations, { name: 'coins', value: 1 });
+            if (!throttled) {
+                throttled = true;
+                return Response.json({}, { status: 429, headers: { 'Retry-After': '0' } });
+            }
+        } else {
+            assert.equal(body.adFormat, 'banner');
+            assert.deepEqual(body.adFormatConfigurations, { bannerRefreshRate: 10 });
+        }
+        const placementId = body.adFormat + '-key';
+        bidders.push({ name: body.name, adFormat: body.adFormat, placementType: 'bidding', placementId,
+            gameId: 345, platform: 'Android' });
+        return { key: placementId };
+    });
+    const env = { UNITY_ORG_ID: '12', UNITY_KEY_ID: 'test-key', UNITY_SECRET_KEY: 'test-secret' };
+    const result = await createUnity(input, env);
+    assert.equal(result.is_app_exists, true);
+    assert.equal(result.placements.inter.status, 'existing');
+    assert.equal(result.placements.inter.id, 'inter-key');
+    assert.equal(result.placements.reward.status, 'created');
+    assert.equal(result.placements.banner.status, 'created');
+    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.body.adFormat),
+        ['rewarded', 'rewarded', 'banner']);
+    assert.equal(peak, 1);
+
+    calls.length = 0;
+    const rerun = await createUnity(input, env);
+    assert.equal(calls.filter(call => call.method === 'POST').length, 0);
+    for (const key of ['reward', 'inter', 'banner']) {
+        assert.equal(rerun.placements[key].status, 'existing');
+        assert.equal(rerun.placements[key].id, result.placements[key].id);
+    }
+});
