@@ -43,6 +43,7 @@ export async function fetchResponse(service, url, options) {
             throw new AdError(`${service} 拒绝访问，请核对发布商凭据及建位权限。`);
         }
         const error = new AdError(`${service} 请求失败（HTTP ${response.status}）。`);
+        if (response.status === 400) error.response = response;
         if (response.status === 429) error.retryAfter = response.headers.get('Retry-After');
         throw error;
     }

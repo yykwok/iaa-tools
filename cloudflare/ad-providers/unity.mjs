@@ -1,7 +1,23 @@
-import { AdError, collectSlots, fetchJSON, findOne, requiredId } from './shared.mjs';
+import { AdError, collectSlots, fetchResponse, findOne, requiredId } from './shared.mjs';
 
 const unityFormats = [
-    { adFormat: 'rewarded', adFormatConfigurations: { name: 'coins', value: 1 } },
+    {
+        adFormat: 'rewarded',
+        adFormatConfigurations: {
+            name: 'coins',
+            value: 1,
+            adminSettings: {
+                allowSkip: false,
+                allowSkipInSeconds: 5,
+                videoPlayableSkipInSeconds: 5,
+                closeTimerDuration: 5,
+                tapsToClose: 2,
+                muteVideo: true,
+                disableVideoControlsFade: true,
+                useCloseIconInsteadOfSkipIcon: true,
+            },
+        },
+    },
     { adFormat: 'interstitial' },
     { adFormat: 'banner', adFormatConfigurations: { bannerRefreshRate: 10 } },
 ];
@@ -18,15 +34,35 @@ export async function createUnity(input, env) {
         throw new AdError('Cloudflare 尚未配置 Unity Ads 发布商凭据。', 503);
     }
     const base = `https://services.api.unity.com/ads/publisher/public/v1/organizations/${env.UNITY_ORG_ID}`;
+    const credentials = btoa(`${env.UNITY_KEY_ID}:${env.UNITY_SECRET_KEY}`);
     const headers = {
-        Authorization: 'Basic ' + btoa(`${env.UNITY_KEY_ID}:${env.UNITY_SECRET_KEY}`),
+        Authorization: 'Basic ' + credentials,
         'Content-Type': 'application/json',
     };
     // Unity Ads can throttle parallel requests from the same publisher.
     let queue = Promise.resolve();
     function call(path, body) {
         const options = body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) };
-        const send = () => fetchJSON('Unity Ads', base + path, options);
+        async function send() {
+            try {
+                const response = await fetchResponse('Unity Ads', base + path, options);
+                if (path.endsWith('?dryrun=true') && response.headers.get('x-dry-run') !== 'true') {
+                    throw new AdError('Unity Ads 未确认参数校验模式，请核对激励视频广告位状态。');
+                }
+                return response.json().catch(() => null);
+            } catch (error) {
+                if (error.response?.status === 400) {
+                    const body = await error.response.json().catch(() => null);
+                    const messages = Array.isArray(body?.message) ? body.message : [body?.message];
+                    let detail = messages.filter(value => typeof value === 'string').join(' ').replace(/\s+/g, ' ').trim();
+                    for (const value of [env.UNITY_SECRET_KEY, env.UNITY_KEY_ID, credentials]) {
+                        detail = detail.replaceAll(value, '[已隐藏]');
+                    }
+                    if (detail) error.message = `Unity Ads 参数校验失败（HTTP 400）：${detail.slice(0, 240)}`;
+                }
+                throw error;
+            }
+        }
         const response = queue.then(async () => {
             try {
                 return await send();
@@ -84,7 +120,9 @@ export async function createUnity(input, env) {
             throw new AdError('已有同名广告位，未确认其竞价状态。请在 Unity 控制台核对。');
         }
 
-        const placement = await call(path, { name, ...format });
+        const fields = { name, ...format };
+        if (adFormat === 'rewarded') await call(path + '?dryrun=true', fields);
+        const placement = await call(path, fields);
         return { id: requiredId(placement?.key, 'Unity Placement ID'), name, status: 'pending' };
     });
 

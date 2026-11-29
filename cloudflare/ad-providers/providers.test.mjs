@@ -143,6 +143,7 @@ test('Unity returns Game ID and confirms created placement keys as bidding', asy
         if (!url.pathname.includes('/applications/') && url.pathname.endsWith('/placements')) return bidders;
         if (method === 'GET') return [{ name: 'Example_banner', adFormat: 'banner', id: 'banner-resource', key: 'banner-key' }];
         assert.ok(['rewarded', 'interstitial'].includes(body.adFormat));
+        if (url.searchParams.get('dryrun') === 'true') return Response.json({}, { headers: { 'x-dry-run': 'true' } });
         const key = 'key-' + body.adFormat;
         if (body.adFormat === 'rewarded') {
             bidders.push({ adFormat: body.adFormat, placementType: 'bidding', placementId: key, gameId: 345, platform: 'android' });
@@ -180,7 +181,11 @@ test('Unity retries a throttled request and fills only missing placements with f
         if (!url.pathname.includes('/applications/')) return bidders;
         if (method === 'GET') return bidders;
         if (body.adFormat === 'rewarded') {
-            assert.deepEqual(body.adFormatConfigurations, { name: 'coins', value: 1 });
+            const { name, value, adminSettings } = body.adFormatConfigurations;
+            assert.deepEqual({ name, value }, { name: 'coins', value: 1 });
+            assert.equal(adminSettings.allowSkip, false);
+            assert.equal(adminSettings.closeTimerDuration, 5);
+            if (url.searchParams.get('dryrun') === 'true') return Response.json({}, { headers: { 'x-dry-run': 'true' } });
             if (!throttled) {
                 throttled = true;
                 return Response.json({}, { status: 429, headers: { 'Retry-After': '0' } });
@@ -201,8 +206,10 @@ test('Unity retries a throttled request and fills only missing placements with f
     assert.equal(result.placements.inter.id, 'inter-key');
     assert.equal(result.placements.reward.status, 'created');
     assert.equal(result.placements.banner.status, 'created');
-    assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.body.adFormat),
-        ['rewarded', 'rewarded', 'banner']);
+    const writes = calls.filter(call => call.method === 'POST');
+    assert.deepEqual(writes.filter(call => call.body.adFormat === 'rewarded').map(call => call.url.searchParams.has('dryrun')),
+        [true, false, false]);
+    assert.deepEqual(writes.filter(call => call.body.adFormat !== 'rewarded').map(call => call.body.adFormat), ['banner']);
     assert.equal(peak, 1);
 
     calls.length = 0;
@@ -212,4 +219,26 @@ test('Unity retries a throttled request and fills only missing placements with f
         assert.equal(rerun.placements[key].status, 'existing');
         assert.equal(rerun.placements[key].id, result.placements[key].id);
     }
+});
+
+test('Unity reports a rewarded validation error without creating the placement or returning credentials', async t => {
+    const app = { id: 'application', gameId: 345, name: 'Example', platform: 'Android', storeId: input.storeId };
+    const bidders = ['interstitial', 'banner'].map(adFormat => ({
+        name: adFormat, adFormat, placementType: 'bidding', placementId: adFormat, gameId: 345, platform: 'Android',
+    }));
+    const env = { UNITY_ORG_ID: '12', UNITY_KEY_ID: 'test-key', UNITY_SECRET_KEY: 'test-secret' };
+    const calls = mockFetch(t, (url, body, method) => {
+        if (url.pathname.endsWith('/applications')) return [app];
+        if (method === 'GET') return bidders;
+        assert.equal(body.adFormat, 'rewarded');
+        assert.equal(url.searchParams.get('dryrun'), 'true');
+        return Response.json({ message: ['Invalid reward configuration.', env.UNITY_SECRET_KEY] }, { status: 400 });
+    });
+
+    const result = await createUnity(input, env);
+    assert.match(result.placements.reward.message, /HTTP 400.*Invalid reward configuration/);
+    assert.doesNotMatch(result.placements.reward.message, /test-secret/);
+    assert.equal(result.placements.inter.status, 'existing');
+    assert.equal(result.placements.banner.status, 'existing');
+    assert.equal(calls.filter(call => call.method === 'POST').length, 1);
 });
