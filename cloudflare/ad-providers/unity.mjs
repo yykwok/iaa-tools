@@ -29,6 +29,37 @@ function unityRetryDelay(retryAfter) {
     return Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 1000;
 }
 
+function unityErrorDetails(value, depth = 0) {
+    if (typeof value === 'string') return [value];
+    if (!value || typeof value !== 'object' || depth >= 3) return [];
+    const fields = Array.isArray(value) ? value : [
+        value.message, value.detail, value.error_description, value.errors, value.error, value.title, value.code,
+    ];
+    return fields.flatMap(field => unityErrorDetails(field, depth + 1));
+}
+
+async function unityBadRequest(response, phase, secrets) {
+    const raw = (await response.text().catch(() => '')).trim();
+    let details = [];
+    if (/^[\[{"]/.test(raw)) {
+        try {
+            details = unityErrorDetails(JSON.parse(raw));
+        } catch {
+            // Some upstream errors are not valid JSON.
+        }
+    } else if (raw && !raw.startsWith('<') && !response.headers.get('Content-Type')?.includes('text/html')) {
+        details = [raw];
+    }
+    const label = `Unity Ads ${phase}失败（HTTP 400）`;
+    let detail = [...new Set(details.map(value => value.replace(/\s+/g, ' ').trim()))].filter(Boolean).join(' · ');
+    for (const secret of secrets) detail = detail.replaceAll(secret, '[已隐藏]');
+    const requestId = ['x-request-id', 'x-correlation-id', 'request-id', 'x-unity-request-id', 'x-amzn-requestid']
+        .map(header => response.headers.get(header))
+        .find(value => /^[\w-]{6,80}$/.test(value || '') && !secrets.some(secret => value.includes(secret)));
+    return label + (detail ? `：${detail.slice(0, 240)}` : '。平台未返回可显示的错误详情。') +
+        (requestId ? `（Unity 请求编号 ${requestId}）` : '');
+}
+
 export async function createUnity(input, env) {
     if (!/^\d+$/.test(env.UNITY_ORG_ID || '') || !env.UNITY_KEY_ID || !env.UNITY_SECRET_KEY) {
         throw new AdError('Cloudflare 尚未配置 Unity Ads 发布商凭据。', 503);
@@ -52,13 +83,8 @@ export async function createUnity(input, env) {
                 return response.json().catch(() => null);
             } catch (error) {
                 if (error.response?.status === 400) {
-                    const body = await error.response.json().catch(() => null);
-                    const messages = Array.isArray(body?.message) ? body.message : [body?.message];
-                    let detail = messages.filter(value => typeof value === 'string').join(' ').replace(/\s+/g, ' ').trim();
-                    for (const value of [env.UNITY_SECRET_KEY, env.UNITY_KEY_ID, credentials]) {
-                        detail = detail.replaceAll(value, '[已隐藏]');
-                    }
-                    if (detail) error.message = `Unity Ads 参数校验失败（HTTP 400）：${detail.slice(0, 240)}`;
+                    const phase = path.endsWith('?dryrun=true') ? '参数校验' : body === undefined ? '查询' : '创建';
+                    error.message = await unityBadRequest(error.response, phase, [env.UNITY_SECRET_KEY, env.UNITY_KEY_ID, credentials]);
                 }
                 throw error;
             }

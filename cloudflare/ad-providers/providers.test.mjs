@@ -232,11 +232,13 @@ test('Unity reports a rewarded validation error without creating the placement o
         if (method === 'GET') return bidders;
         assert.equal(body.adFormat, 'rewarded');
         assert.equal(url.searchParams.get('dryrun'), 'true');
-        return Response.json({ message: ['Invalid reward configuration.', env.UNITY_SECRET_KEY] }, { status: 400 });
+        return Response.json({ error: { message: ['Invalid reward configuration.', env.UNITY_SECRET_KEY], code: 'INVALID_FORMAT' } },
+            { status: 400, headers: { 'x-request-id': 'unity-example-request' } });
     });
 
     const result = await createUnity(input, env);
-    assert.match(result.placements.reward.message, /HTTP 400.*Invalid reward configuration/);
+    assert.match(result.placements.reward.message, /参数校验失败.*HTTP 400.*Invalid reward configuration/);
+    assert.match(result.placements.reward.message, /INVALID_FORMAT.*unity-example-request/);
     assert.doesNotMatch(result.placements.reward.message, /test-secret/);
     assert.equal(result.placements.inter.status, 'existing');
     assert.equal(result.placements.banner.status, 'existing');
