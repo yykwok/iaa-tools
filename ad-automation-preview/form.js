@@ -1,5 +1,6 @@
 import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max2';
 import { resultView } from './results.js?v=max2';
+import { trackAdRequest } from '../ad-automation/request-timing.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const form = document.getElementById('adForm');
@@ -55,8 +56,9 @@ form.addEventListener('submit', async event => {
     button.disabled = true;
     button.textContent = '正在生成…';
     showStatus('正在提交建位请求…', 'pending');
+    const request = trackAdRequest(() => requestPlacements(provider, input));
     try {
-        showResult(await requestPlacements(provider, input), input, category);
+        showResult(await request.response, input, category);
         if (accessLink) {
             accessLink.href = provider.endpoint;
             accessLink.textContent = '检查接口';
@@ -68,6 +70,7 @@ form.addEventListener('submit', async event => {
         }
         showStatus(error.message, 'error');
     } finally {
+        request.appendTiming(result);
         button.disabled = false;
         button.textContent = buttonText;
     }

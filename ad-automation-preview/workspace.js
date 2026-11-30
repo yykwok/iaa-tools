@@ -1,5 +1,6 @@
 import { providers, readPlacements, requestPlacements, workerEndpoint } from './providers.js?v=max2';
 import { resultView } from './results.js?v=max2';
+import { trackAdRequest } from '../ad-automation/request-timing.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=maxcsv1';
 import { initMaxCsvPanel } from './max-csv-panel.js?v=maxcsv1';
 
@@ -79,7 +80,8 @@ for (const platform of platforms) {
     const options = form.querySelector('.build-platform-fields');
     const button = form.querySelector('button');
     const link = form.querySelector('a');
-    const result = resultView(body.querySelector('.result-box'), provider);
+    const resultBox = body.querySelector('.result-box');
+    const result = resultView(resultBox, provider);
     card.dataset.platform = id;
     card.querySelector('.build-icon').textContent = icon;
     const heading = card.querySelector('h3');
@@ -164,8 +166,9 @@ for (const platform of platforms) {
         button.disabled = true;
         button.textContent = '正在提交…';
         result.showStatus('正在提交建位请求…', 'pending');
+        const request = trackAdRequest(() => requestPlacements(provider, input));
         try {
-            showPlacements(await requestPlacements(provider, input), category);
+            showPlacements(await request.response, category);
             link.href = provider.endpoint;
             link.textContent = '检查接口';
         } catch (error) {
@@ -175,6 +178,7 @@ for (const platform of platforms) {
             }
             result.showStatus(error.message, 'error');
         } finally {
+            request.appendTiming(resultBox);
             button.disabled = false;
             toggle.disabled = false;
             button.textContent = buttonText;
