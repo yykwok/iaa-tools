@@ -7,7 +7,8 @@ import { enhanceForm } from './glass-controls.js?v=glass2';
 const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
     { id: 'pangle', name: 'Pangle', icon: 'P', detail: 'App ID · 代码位 ID', fields: ['category-field'] },
-    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'App Key · Ad Unit ID' },
+    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'App Key · Ad Unit ID',
+        fields: ['moloco-category-field', 'ccpa-field'] },
     { id: 'mintegral', name: 'Mintegral', icon: 'M', detail: 'Placement ID · Unit ID',
         fields: ['mode-field', 'store-id-field'] },
     { id: 'liftoff', name: 'Liftoff Monetize', icon: 'L', detail: 'App ID · Reference ID',
@@ -34,13 +35,13 @@ function showValidation(control, message) {
     return false;
 }
 
-function validateSharedInput(platformId, provider) {
+function validateSharedInput(platformId, lookup) {
     if (!sharedForm.reportValidity()) return false;
     if (!appName.value.trim()) return showValidation(appName, '请输入应用名称。');
-    if ((platformId === 'pangle' || provider.lookup) && !storeUrl.value.trim()) {
+    if (['pangle', 'moloco'].includes(platformId) && !storeUrl.value.trim()) {
         return showValidation(storeUrl, '请填写 App Store 或 Google Play 链接。');
     }
-    if (!provider.lookup && platformId !== 'admob' && !coppa.value) {
+    if (!lookup && platformId !== 'admob' && !coppa.value) {
         return showValidation(coppa, '请选择应用是否面向儿童。');
     }
     return true;
@@ -67,9 +68,8 @@ sharedForm.addEventListener('input', event => {
 
 for (const platform of platforms) {
     const { id, name, icon, detail, fields } = platform;
-    const lookup = id === 'moloco';
-    const provider = { ...providers[id], endpoint: workerEndpoint(id), lookup };
-    if (lookup) provider.manual = false;
+    const isMoloco = id === 'moloco';
+    const provider = { ...providers[id], endpoint: workerEndpoint(id), manual: false };
     const card = cardTemplate.content.firstElementChild.cloneNode(true);
     const toggle = card.querySelector('input[role="switch"]');
     const body = card.querySelector('.build-platform-body');
@@ -78,7 +78,6 @@ for (const platform of platforms) {
     const button = form.querySelector('button');
     const link = form.querySelector('a');
     const resultBox = body.querySelector('.result-box');
-    const result = resultView(resultBox, provider);
     card.dataset.platform = id;
     card.querySelector('.build-icon').textContent = icon;
     const heading = card.querySelector('h3');
@@ -89,11 +88,18 @@ for (const platform of platforms) {
     body.id = `platform-fields-${id}`;
     toggle.setAttribute('aria-label', `启用 ${name}`);
     toggle.setAttribute('aria-controls', body.id);
-    button.textContent = lookup ? '查询已有广告位' : '创建或复用广告位';
-    const checkLabel = lookup ? '检查 Moloco API' : '检查接口';
+    button.textContent = '创建或复用广告位';
+    const checkLabel = isMoloco ? '检查 Moloco API' : '检查接口';
     link.href = provider.endpoint;
     link.textContent = checkLabel;
-    if (lookup) {
+    let lookupButton;
+    if (isMoloco) {
+        lookupButton = document.createElement('button');
+        lookupButton.type = 'submit';
+        lookupButton.formNoValidate = true;
+        lookupButton.className = 'build-platform-link';
+        lookupButton.textContent = '查询已有广告位';
+        button.after(lookupButton);
         const manual = link.cloneNode();
         manual.href = './moloco/';
         manual.textContent = '手动整理 ID';
@@ -110,8 +116,8 @@ for (const platform of platforms) {
         });
     }
     const taxonomyCode = form.querySelector('[data-taxonomy-code]');
+    const taxonomy = taxonomyCode && form.elements.namedItem(taxonomyCode.dataset.taxonomyCode || 'taxonomy');
     if (taxonomyCode) {
-        const taxonomy = form.elements.namedItem('taxonomy');
         taxonomy.addEventListener('change', () => {
             const manual = taxonomy.value === 'manual';
             taxonomyCode.disabled = !manual;
@@ -126,18 +132,23 @@ for (const platform of platforms) {
 
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (!toggle.checked || button.disabled || !validateSharedInput(id, provider)) return;
+        const lookup = Boolean(lookupButton && event.submitter === lookupButton);
+        if (!toggle.checked || button.disabled || !validateSharedInput(id, lookup)) return;
 
         const input = Object.fromEntries([...new FormData(sharedForm), ...new FormData(form)]);
         input.app_name = input.app_name.trim();
-        if (taxonomyCode && input.taxonomy === 'lookup') input.taxonomy = '';
-        if (taxonomyCode && input.taxonomy === 'manual') input.taxonomy = taxonomyCode.value.trim();
+        if (taxonomy?.value === 'lookup') input[taxonomy.name] = '';
+        if (taxonomy?.value === 'manual') input[taxonomy.name] = taxonomyCode.value.trim();
+        if (isMoloco) input.moloco_action = lookup ? 'lookup' : 'create';
         if (input.app_category_code) input.app_category_code = Number(input.app_category_code);
         const category = form.elements.namedItem('app_category_code')?.selectedOptions[0]?.text;
-        const buttonText = button.textContent;
+        const action = lookup ? lookupButton : button;
+        const buttonText = action.textContent;
+        const result = resultView(resultBox, lookup ? { ...provider, lookup: true } : provider);
         toggle.disabled = true;
         button.disabled = true;
-        button.textContent = lookup ? '正在查询…' : '正在提交…';
+        if (lookupButton) lookupButton.disabled = true;
+        action.textContent = lookup ? '正在查询…' : '正在提交…';
         result.showStatus(lookup ? '正在查询 Moloco 广告位…' : '正在提交建位请求…', 'pending');
         const request = trackAdRequest(() => requestPlacements(provider, input));
         try {
@@ -153,8 +164,9 @@ for (const platform of platforms) {
         } finally {
             request.appendTiming(resultBox);
             button.disabled = false;
+            if (lookupButton) lookupButton.disabled = false;
             toggle.disabled = false;
-            button.textContent = buttonText;
+            action.textContent = buttonText;
         }
     });
     list.append(card);

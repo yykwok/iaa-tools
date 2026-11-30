@@ -165,6 +165,14 @@ body.ad-workspace {
 .build-platform-fields:not(:empty) + .build-platform-actions { margin-top: 14px; }
 .build-platform-actions button { padding: 8px 15px; cursor: pointer; }
 .ad-workspace .build-platform-link { color: var(--accent); font-size: .86rem; text-decoration: underline; text-underline-offset: .2em; }
+.ad-workspace .build-platform-actions button.build-platform-link {
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--accent);
+}
 .build-platform .result-box { margin-top: 14px; padding: 12px; border: 1px solid var(--control-rim); }
 .build-platform .ad-status { margin: 0; font-weight: 650; }
 .build-platform .ad-copy { margin-top: 12px; padding: 8px 15px; cursor: pointer; }

@@ -9,8 +9,8 @@
     <link rel="stylesheet" href="../console.css?v=review1">
     <link rel="stylesheet" href="./form.css?v=timing2">
     <link rel="stylesheet" href="./glass-controls.css?v=glass3">
-    <link rel="stylesheet" href="./workspace.css?v=glass2">
-    <script type="module" src="./workspace.js?v=moloco2"></script>
+    <link rel="stylesheet" href="./workspace.css?v=moloco3">
+    <script type="module" src="./workspace.js?v=moloco3"></script>
 </head>
 <body class="console ad-controls ad-workspace">
 <nav class="dock" aria-label="主导航">
@@ -142,6 +142,21 @@
     <label class="build-field">
         <span>未上架应用的 App Store ID 或 Android 包名</span>
         <input type="text" name="store_id" maxlength="200" required>
+    </label>
+</template>
+<template id="moloco-category-field">
+    <label class="build-field">
+        <span>应用分类（新建时填写）</span>
+        <select name="moloco_category">
+            <option value="">请选择</option>
+            <option value="IAB9-5">益智解谜（IAB9-5）</option>
+            <option value="IAB9-30">电子游戏（IAB9-30）</option>
+            <option value="manual">手动输入 IAB 分类代码</option>
+        </select>
+    </label>
+    <label class="build-field" hidden>
+        <span>Moloco IAB 分类代码</span>
+        <input type="text" data-taxonomy-code="moloco_category" maxlength="10" required disabled>
     </label>
 </template>
 <template id="ccpa-field">
