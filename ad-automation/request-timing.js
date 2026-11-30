@@ -44,10 +44,11 @@ export function trackAdRequest(send) {
     function appendTiming(result) {
         const list = document.createElement('dl');
         list.className = 'ad-results ad-request-timing';
-        list.setAttribute('aria-label', '请求计时');
-        addTimingRow(list, '请求时间', timeElement(requestedAt));
-        addTimingRow(list, returned ? '返回时间' : '结束时间', timeElement(finishedAt));
-        addTimingRow(list, '总耗时', `${elapsedMs} ms`);
+        list.lang = 'en';
+        list.setAttribute('aria-label', 'Request timing');
+        addTimingRow(list, 'Sent at', timeElement(requestedAt));
+        addTimingRow(list, returned ? 'Returned at' : 'Ended at', timeElement(finishedAt));
+        addTimingRow(list, 'Duration', `${elapsedMs} ms`);
         result.append(list);
     }
 

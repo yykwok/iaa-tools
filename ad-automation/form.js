@@ -1,6 +1,6 @@
 import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
 import { resultView } from './results.js';
-import { trackAdRequest } from './request-timing.js?v=1';
+import { trackAdRequest } from './request-timing.js?v=2';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const form = document.getElementById('adForm');
