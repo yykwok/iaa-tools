@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./form.css">
     <link rel="stylesheet" href="./glass-controls.css?v=glass3">
     <link rel="stylesheet" href="./workspace.css?v=glass2">
-    <script type="module" src="./workspace.js?v=login1"></script>
+    <script type="module" src="./workspace.js?v=is-category1"></script>
 </head>
 <body class="console ad-controls ad-workspace">
 <nav class="dock" aria-label="主导航">
@@ -121,6 +121,22 @@
         <span>已上架应用的分类</span>
         <input type="text" name="taxonomy" maxlength="100">
     </label>
+</template>
+<template id="ironsource-taxonomy-field">
+    <fieldset class="ad-fields build-platform-fields" data-ironsource-taxonomy>
+        <label class="build-field">
+            <span>已上架应用的分类</span>
+            <select name="taxonomy">
+                <option value="lookup">留空（仅查询已有应用）</option>
+                <option value="puzzle">益智解谜（Puzzle）</option>
+                <option value="manual">手动输入</option>
+            </select>
+        </label>
+        <label class="build-field" hidden>
+            <span>ironSource 分类代码</span>
+            <input type="text" data-taxonomy-code maxlength="100" required disabled>
+        </label>
+    </fieldset>
 </template>
 <template id="store-id-field">
     <label class="build-field">

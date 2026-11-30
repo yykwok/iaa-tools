@@ -12,7 +12,7 @@ const platforms = [
     { id: 'liftoff', name: 'Liftoff Monetize', icon: 'L', detail: 'App ID · Reference ID',
         fields: ['mode-field', 'taxonomy-field'] },
     { id: 'ironsource', name: 'ironSource Ads', icon: 'iS', detail: 'App Key · Instance ID',
-        fields: ['mode-field', 'taxonomy-field', 'ccpa-field'] },
+        fields: ['mode-field', 'ironsource-taxonomy-field', 'ccpa-field'] },
     { id: 'admob', name: 'AdMob', icon: 'A', detail: 'App ID · Ad Unit ID', fields: ['link-store-field'] },
 ];
 
@@ -52,10 +52,10 @@ function validateSharedInput(platformId, provider) {
 
 function syncStoreFields() {
     const hasUrl = Boolean(storeUrl.value.trim());
-    for (const { input, showWithUrl } of conditionalFields) {
+    for (const { control, field, showWithUrl } of conditionalFields) {
         const show = hasUrl === showWithUrl;
-        input.closest('label').hidden = !show;
-        input.disabled = !show;
+        field.hidden = !show;
+        control.disabled = !show;
     }
 }
 
@@ -102,7 +102,21 @@ for (const platform of platforms) {
         }
     }
     for (const input of form.querySelectorAll('[name="link_store"], [name="taxonomy"], [name="store_id"]')) {
-        conditionalFields.push({ input, showWithUrl: input.name !== 'store_id' });
+        const taxonomyGroup = input.closest('[data-ironsource-taxonomy]');
+        conditionalFields.push({
+            control: taxonomyGroup || input,
+            field: taxonomyGroup || input.closest('label'),
+            showWithUrl: input.name !== 'store_id',
+        });
+    }
+    const taxonomyCode = form.querySelector('[data-taxonomy-code]');
+    if (taxonomyCode) {
+        const taxonomy = form.elements.namedItem('taxonomy');
+        taxonomy.addEventListener('change', () => {
+            const manual = taxonomy.value === 'manual';
+            taxonomyCode.disabled = !manual;
+            taxonomyCode.closest('label').hidden = !manual;
+        });
     }
 
     toggle.addEventListener('change', () => {
@@ -121,6 +135,8 @@ for (const platform of platforms) {
 
         const input = Object.fromEntries([...new FormData(sharedForm), ...new FormData(form)]);
         input.app_name = input.app_name.trim();
+        if (taxonomyCode && input.taxonomy === 'lookup') input.taxonomy = '';
+        if (taxonomyCode && input.taxonomy === 'manual') input.taxonomy = taxonomyCode.value.trim();
         if (input.app_category_code) input.app_category_code = Number(input.app_category_code);
         if (maxResults.delete(id)) invalidateMaxCsv();
         function showPlacements(data, category) {
