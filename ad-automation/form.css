@@ -73,6 +73,23 @@
     color: var(--muted);
 }
 
+.ad-request-timing {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: .6875rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+}
+
+.ad-request-timing .ad-result-row {
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px;
+    padding: 1px 0;
+    border: 0;
+}
+
+.ad-request-timing dt { font-weight: 400; }
+
 .ad-panel .ad-copy {
     margin-top: 14px;
     padding: 0 16px;
