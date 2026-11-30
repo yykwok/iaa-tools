@@ -1,11 +1,12 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
-import { resultView } from './results.js';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max1';
+import { resultView } from './results.js?v=max1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
     { id: 'pangle', name: 'Pangle', icon: 'P', detail: 'App ID · 代码位 ID', fields: ['category-field'] },
-    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: '后台建位 · 整理 ID', fields: ['moloco-fields'] },
+    { id: 'bigo', name: 'BIGO Ads', icon: 'B', detail: 'Server Bidding · App ID 与 Slot ID', fields: ['manual-id-fields'] },
+    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'In-app bidding · App Key 与 Ad Unit ID', fields: ['manual-id-fields'] },
     { id: 'mintegral', name: 'Mintegral', icon: 'M', detail: 'Placement ID · Unit ID',
         fields: ['mode-field', 'store-id-field'] },
     { id: 'liftoff', name: 'Liftoff Monetize', icon: 'L', detail: 'App ID · Reference ID',
@@ -83,11 +84,17 @@ for (const platform of platforms) {
     body.id = `platform-fields-${id}`;
     toggle.setAttribute('aria-label', `启用 ${name}`);
     toggle.setAttribute('aria-controls', body.id);
-    button.textContent = provider.manual ? '整理 ID' : '创建或复用广告位';
-    link.href = provider.manual ? 'https://publisher.moloco.cloud/' : provider.endpoint;
-    link.textContent = provider.manual ? '打开 Moloco 后台' : '检查接口';
+    button.textContent = provider.manual ? '整理 MAX 配置' : '创建或复用广告位';
+    link.href = provider.manual ? provider.dashboard : provider.endpoint;
+    link.textContent = provider.manual ? `打开 ${name} 后台` : '检查接口';
 
     for (const field of fields || []) options.append(document.getElementById(field).content.cloneNode(true));
+    if (provider.manual) {
+        options.querySelector('[data-app-id-label]').textContent = provider.appIdLabel;
+        for (const label of options.querySelectorAll('[data-slot-id-label]')) {
+            label.textContent = `${label.dataset.slotIdLabel} ${provider.manualSlotLabel}`;
+        }
+    }
     for (const input of form.querySelectorAll('[name="link_store"], [name="taxonomy"], [name="store_id"]')) {
         conditionalFields.push({ input, showWithUrl: input.name !== 'store_id' });
     }

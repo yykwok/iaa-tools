@@ -1,5 +1,5 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
-import { resultView } from './results.js';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max1';
+import { resultView } from './results.js?v=max1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const form = document.getElementById('adForm');

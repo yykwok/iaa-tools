@@ -77,6 +77,7 @@ body.ad-workspace {
 .build-platform { --tile-top: #638cda; --tile-bottom: #38578f; }
 .build-platform[data-platform="unity"] { --tile-top: #819be9; --tile-bottom: #4a589a; }
 .build-platform[data-platform="pangle"] { --tile-top: #36a992; --tile-bottom: #126765; }
+.build-platform[data-platform="bigo"] { --tile-top: #58a1d8; --tile-bottom: #36587f; }
 .build-platform[data-platform="moloco"] { --tile-top: #32a4a7; --tile-bottom: #24717a; }
 .build-platform[data-platform="mintegral"] { --tile-top: #737de9; --tile-bottom: #48469d; }
 .build-platform[data-platform="liftoff"] { --tile-top: #d59660; --tile-bottom: #9c5734; }

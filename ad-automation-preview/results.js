@@ -1,4 +1,4 @@
-import { readPlacements } from './providers.js';
+import { readPlacements } from './providers.js?v=max1';
 
 function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -17,6 +17,19 @@ function addResultRow(list, label, value, state) {
     list.append(row);
 }
 
+function maxCredentials(input, provider, appId, slots) {
+    const rows = [['应用名称', '系统', '商店链接', 'MAX 网络', '广告格式', 'App ID', 'App Key', provider.manualSlotLabel]];
+    for (const { format, id } of slots) {
+        rows.push([input.app_name, input.platform, input.download_url, provider.maxNetwork, format,
+            provider.maxAppField === 'App ID' ? appId : '',
+            provider.maxAppField === 'App Key' ? appId : '', id]);
+    }
+    return rows.map(row => row.map(value => {
+        const cell = (value || '').replace(/[\t\r\n]+/g, ' ').trim();
+        return /^[=+@-]/.test(cell) ? "'" + cell : cell;
+    }).join('\t')).join('\n');
+}
+
 export function resultView(result, provider) {
     function showStatus(text, state) {
         result.replaceChildren(element('p', text, 'ad-status'));
@@ -29,7 +42,12 @@ export function resultView(result, provider) {
         const confirmed = slots.filter(slot => slot.id);
         const inactive = slots.filter(slot => slot.needsActivation).length;
         if (provider.manual) {
-            showStatus(`已录入 ${confirmed.length}/${slots.length} 个广告位 ID，请对照 Moloco 后台核对。`, 'partial');
+            if (!appId) {
+                showStatus(`请填写有效的 ${provider.appIdLabel}。`, 'error');
+            } else {
+                showStatus(`已录入 ${confirmed.length}/${slots.length} 个广告位 ID，请对照平台后台核对。`,
+                    confirmed.length === slots.length ? 'success' : 'partial');
+            }
         } else if (!appId && confirmed.length === 0) {
             showStatus('接口未返回可确认的应用或广告位 ID。', 'error');
         } else if (!appId || confirmed.length < slots.length) {
@@ -66,14 +84,15 @@ export function resultView(result, provider) {
             : [`${label}\t${id}`]);
         if (appId) identifiers.unshift(`${provider.appIdLabel}\t${appId}`);
         if (gameId) identifiers.unshift(`${provider.gameIdLabel}\t${gameId}`);
-        if (!identifiers.length || !navigator.clipboard) return;
+        if (!navigator.clipboard || (provider.manual ? !appId || !confirmed.length : !identifiers.length)) return;
 
-        const copy = element('button', provider.manual ? '复制录入的 ID' : '复制已确认的 ID', 'ad-copy');
+        const text = provider.manual ? maxCredentials(input, provider, appId, confirmed) : identifiers.join('\n');
+        const copy = element('button', provider.manual ? '复制 MAX 配置清单' : '复制已确认的 ID', 'ad-copy');
         copy.type = 'button';
         const feedback = element('span', '', 'ad-copy-status');
         copy.addEventListener('click', async () => {
             try {
-                await navigator.clipboard.writeText(identifiers.join('\n'));
+                await navigator.clipboard.writeText(text);
                 feedback.textContent = '已复制';
             } catch {
                 feedback.textContent = '复制失败，请手动选中 ID。';

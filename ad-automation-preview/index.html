@@ -9,8 +9,8 @@
     <link rel="stylesheet" href="../console.css?v=review1">
     <link rel="stylesheet" href="./form.css">
     <link rel="stylesheet" href="./glass-controls.css?v=glass3">
-    <link rel="stylesheet" href="./workspace.css?v=glass2">
-    <script type="module" src="./workspace.js?v=login1"></script>
+    <link rel="stylesheet" href="./workspace.css?v=max1">
+    <script type="module" src="./workspace.js?v=max1"></script>
 </head>
 <body class="console ad-controls ad-workspace">
 <nav class="dock" aria-label="主导航">
@@ -144,21 +144,21 @@
         <span>已核对链接，同意关联 AdMob 应用。关联后无法解除。</span>
     </label>
 </template>
-<template id="moloco-fields">
+<template id="manual-id-fields">
     <label class="build-field">
-        <span>Moloco App Key</span>
+        <span data-app-id-label></span>
         <input type="text" name="app_id" maxlength="128" required>
     </label>
     <label class="build-field">
-        <span>激励视频 Ad Unit ID</span>
+        <span data-slot-id-label="激励视频"></span>
         <input type="text" name="reward_id" maxlength="128">
     </label>
     <label class="build-field">
-        <span>插屏 Ad Unit ID</span>
+        <span data-slot-id-label="插屏"></span>
         <input type="text" name="inter_id" maxlength="128">
     </label>
     <label class="build-field">
-        <span>Banner Ad Unit ID</span>
+        <span data-slot-id-label="Banner"></span>
         <input type="text" name="banner_id" maxlength="128">
     </label>
 </template>

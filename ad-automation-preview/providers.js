@@ -43,18 +43,32 @@ export const providers = {
         appIdLabel: 'AdMob App ID',
         slotsKey: 'placements',
     },
+    bigo: {
+        appIdKey: 'app_id',
+        appIdLabel: 'BIGO App ID',
+        slotsKey: 'placements',
+        manual: true,
+        dashboard: 'https://www.bigossp.com/login',
+        manualSlotLabel: 'Slot ID',
+        maxNetwork: 'BIGO_BIDDING',
+        maxAppField: 'App ID',
+    },
     moloco: {
         appIdKey: 'app_id',
         appIdLabel: 'Moloco App Key',
         slotsKey: 'placements',
         manual: true,
+        dashboard: 'https://publisher.moloco.cloud/',
+        manualSlotLabel: 'Ad Unit ID',
+        maxNetwork: 'MOLOCO_BIDDING',
+        maxAppField: 'App Key',
     },
 };
 
 const slotTypes = [
-    ['reward', '激励视频'],
-    ['inter', '插屏广告'],
-    ['banner', 'Banner 广告'],
+    ['reward', '激励视频', 'REWARD'],
+    ['inter', '插屏广告', 'INTER'],
+    ['banner', 'Banner 广告', 'BANNER'],
 ];
 
 function identifier(value) {
@@ -73,6 +87,7 @@ function readSlot(slot, provider) {
         const reason = slot.message || (legacyFailure ? slot.id : '创建失败');
         return { name, status: typeof reason === 'string' ? reason : '创建失败' };
     }
+    if (provider.manual && (!id || id === '1')) return { name, status: '请填写有效广告位 ID' };
     if (!id) return { name, status: '接口未返回有效 ID' };
     // Liftoff's internal placement ID uses 24 hexadecimal characters.
     if (provider.appIdKey === 'vungle_app_id' && /^[a-f0-9]{24}$/i.test(id)) {
@@ -94,7 +109,8 @@ function readSlot(slot, provider) {
 export function readPlacements(data, provider) {
     // Older Unity responses use the application ID for both unity_app_id and unity_project_id.
     const legacyUnityId = provider.gameIdLabel ? identifier(data.unity_project_id) : '';
-    const appId = identifier(data[provider.appIdKey]) || legacyUnityId;
+    const parsedAppId = identifier(data[provider.appIdKey]) || legacyUnityId;
+    const appId = provider.manual && parsedAppId === '1' ? '' : parsedAppId;
     let appStatus = appId && typeof data.is_app_exists === 'boolean'
         ? (data.is_app_exists ? '已复用' : '新建')
         : '';
@@ -106,7 +122,7 @@ export function readPlacements(data, provider) {
         gameId: provider.gameIdLabel ? identifier(data.unity_game_id) : '',
         appName: typeof data.app_name === 'string' ? data.app_name : '',
         appStatus,
-        slots: slotTypes.map(([key, label]) => ({ label, ...readSlot(data[provider.slotsKey]?.[key], provider) })),
+        slots: slotTypes.map(([key, label, format]) => ({ label, format, ...readSlot(data[provider.slotsKey]?.[key], provider) })),
     };
 }
 
