@@ -95,17 +95,9 @@ function enhancePicker(select) {
     document.body.append(menu);
     controls.set(select, trigger);
 
-    const choices = Array.from(select.options).filter(option => option.value !== '' && !option.disabled);
+    let choices = [];
+    let rows = [];
     let activeIndex = -1;
-    const rows = choices.map((option, index) => {
-        const row = element('div', 'glass-option', option.label);
-        row.id = `glass-option-${number}-${index}`;
-        row.setAttribute('role', 'option');
-        row.addEventListener('pointerdown', event => event.preventDefault());
-        row.addEventListener('click', () => choose(option));
-        menu.append(row);
-        return row;
-    });
 
     function sync() {
         caption.textContent = select.selectedOptions[0]?.label || '';
@@ -130,7 +122,20 @@ function enhancePicker(select) {
     }
 
     function openPicker(keyboard = false) {
-        if (!rows.length || trigger.matches(':disabled')) return;
+        if (trigger.matches(':disabled')) return;
+        choices = Array.from(select.options).filter(option =>
+            !option.disabled && (option.value !== '' || select.hasAttribute('data-allow-empty')));
+        if (!choices.length) return;
+        rows = choices.map((option, index) => {
+            const row = element('div', 'glass-option', option.label);
+            row.id = `glass-option-${number}-${index}`;
+            row.setAttribute('role', 'option');
+            row.addEventListener('pointerdown', event => event.preventDefault());
+            row.addEventListener('click', () => choose(option));
+            return row;
+        });
+        menu.replaceChildren(...rows);
+        sync();
         closePicker();
         activePicker = { trigger, menu };
         menu.toggleAttribute('data-keyboard', keyboard);

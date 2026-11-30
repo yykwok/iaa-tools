@@ -9,8 +9,8 @@
     <link rel="stylesheet" href="../console.css?v=review1">
     <link rel="stylesheet" href="./form.css">
     <link rel="stylesheet" href="./glass-controls.css?v=glass3">
-    <link rel="stylesheet" href="./workspace.css?v=max2">
-    <script type="module" src="./workspace.js?v=max2"></script>
+    <link rel="stylesheet" href="./workspace.css?v=maxcsv1">
+    <script type="module" src="./workspace.js?v=maxcsv1"></script>
 </head>
 <body class="console ad-controls ad-workspace">
 <nav class="dock" aria-label="主导航">
@@ -67,6 +67,44 @@
         </header>
         <div id="platform-list" class="build-platform-grid"></div>
         <p class="build-note">测试页面。建位接口将逐个平台启用。</p>
+    </section>
+
+    <section class="build-glass build-app build-max" aria-labelledby="max-title" id="max-csv">
+        <h2 id="max-title">MAX CSV 回填</h2>
+        <p>用本页的 ironSource 竞价或 Moloco 结果替换 CSV 中的占位值 1。文件在浏览器内处理。</p>
+        <label class="build-field">
+            <span>选择 MAX 导出的 CSV</span>
+            <input id="max-csv-file" type="file" accept=".csv,text/csv">
+        </label>
+        <p id="max-csv-status" role="status"></p>
+        <div id="max-csv-target" hidden>
+            <label class="build-field">
+                <span>MAX 目标应用</span>
+                <select id="max-csv-app"><option value="">请选择应用</option></select>
+            </label>
+            <div id="max-csv-units" class="build-max-units" hidden>
+                <label class="build-field">
+                    <span>激励视频 MAX 单元</span>
+                    <select data-format="REWARD" data-allow-empty><option value="">跳过此格式</option></select>
+                </label>
+                <label class="build-field">
+                    <span>插屏 MAX 单元</span>
+                    <select data-format="INTER" data-allow-empty><option value="">跳过此格式</option></select>
+                </label>
+                <label class="build-field">
+                    <span>Banner MAX 单元</span>
+                    <select data-format="BANNER" data-allow-empty><option value="">跳过此格式</option></select>
+                </label>
+            </div>
+            <div class="build-platform-actions">
+                <button type="button" id="max-csv-preview" disabled>预览替换</button>
+                <button type="button" id="max-csv-download" disabled>下载回填 CSV</button>
+            </div>
+            <div id="max-csv-result" aria-live="polite" hidden>
+                <p id="max-csv-summary"></p>
+                <ul id="max-csv-report"></ul>
+            </div>
+        </div>
     </section>
 </main>
 

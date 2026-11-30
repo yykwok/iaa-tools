@@ -1,6 +1,7 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max2';
+import { providers, readPlacements, requestPlacements, workerEndpoint } from './providers.js?v=max2';
 import { resultView } from './results.js?v=max2';
-import { enhanceForm } from './glass-controls.js?v=glass2';
+import { enhanceForm } from './glass-controls.js?v=maxcsv1';
+import { initMaxCsvPanel } from './max-csv-panel.js?v=maxcsv1';
 
 const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
@@ -23,6 +24,12 @@ const list = document.getElementById('platform-list');
 const count = document.getElementById('enabled-count');
 const cardTemplate = document.getElementById('platform-template');
 const conditionalFields = [];
+const maxResults = new Map();
+const appIdentity = ({ app_name, platform, download_url }) => JSON.stringify([app_name.trim(), platform, download_url.trim()]);
+const invalidateMaxCsv = initMaxCsvPanel(document.getElementById('max-csv'), sharedForm, () => {
+    const currentApp = appIdentity(Object.fromEntries(new FormData(sharedForm)));
+    return [...maxResults.values()].filter(entry => entry.identity === currentApp && entry.toggle.checked);
+});
 
 function showValidation(control, message) {
     control.setCustomValidity(message);
@@ -101,6 +108,11 @@ for (const platform of platforms) {
     toggle.addEventListener('change', () => {
         body.hidden = !toggle.checked;
         count.textContent = `${list.querySelectorAll('input[role="switch"]:checked').length} 个已开启`;
+        if (maxResults.has(id)) invalidateMaxCsv();
+    });
+
+    form.addEventListener('input', () => {
+        if (maxResults.delete(id)) invalidateMaxCsv();
     });
 
     form.addEventListener('submit', async event => {
@@ -110,15 +122,23 @@ for (const platform of platforms) {
         const input = Object.fromEntries([...new FormData(sharedForm), ...new FormData(form)]);
         input.app_name = input.app_name.trim();
         if (input.app_category_code) input.app_category_code = Number(input.app_category_code);
+        if (maxResults.delete(id)) invalidateMaxCsv();
+        function showPlacements(data, category) {
+            result.showResult(data, input, category);
+            if (id !== 'moloco' && (id !== 'ironsource' || input.mode !== 'bidding')) return;
+            const { appId, slots } = readPlacements(data, provider);
+            maxResults.set(id, { provider: id, identity: appIdentity(input), toggle, appId, slots });
+            invalidateMaxCsv();
+        }
         if (provider.manual) {
-            result.showResult({
+            showPlacements({
                 app_id: input.app_id,
                 placements: {
                     reward: { id: input.reward_id },
                     inter: { id: input.inter_id },
                     banner: { id: input.banner_id },
                 },
-            }, input);
+            });
             return;
         }
 
@@ -129,7 +149,7 @@ for (const platform of platforms) {
         button.textContent = '正在提交…';
         result.showStatus('正在提交建位请求…', 'pending');
         try {
-            result.showResult(await requestPlacements(provider, input), input, category);
+            showPlacements(await requestPlacements(provider, input), category);
             link.href = provider.endpoint;
             link.textContent = '检查接口';
         } catch (error) {
