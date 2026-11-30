@@ -34,7 +34,22 @@ export function validateInput(data, provider) {
     }
 
     const input = { app_name, platform, download_url, storeId };
-    if (provider === 'moloco') return input;
+    if (provider === 'moloco') {
+        if (![undefined, 'lookup', 'create'].includes(data.moloco_action)) {
+            throw new AdError('请选择有效的 Moloco 操作。', 400);
+        }
+        if (data.moloco_action !== 'create') return input;
+        if (!['0', '1'].includes(data.coppa) || !['0', '1'].includes(data.ccpa)) {
+            throw new AdError('请核对 Moloco 的 COPPA 和 CCPA 设置。', 400);
+        }
+        return {
+            ...input,
+            create: true,
+            coppa: data.coppa === '1',
+            ccpa: data.ccpa === '1',
+            category: typeof data.moloco_category === 'string' ? data.moloco_category.trim() : '',
+        };
+    }
     if (provider === 'admob') {
         if (storeId && data.link_store !== 'yes') {
             throw new AdError('请确认 AdMob 应用的商店关联。', 400);

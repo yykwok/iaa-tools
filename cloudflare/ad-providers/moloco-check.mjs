@@ -1,5 +1,6 @@
 const apiBase = 'https://sdkpubapi-us.dsp-api.moloco.com/api/adcloud/publisher/v2';
 const tokenUrl = 'https://sdkpubapi.moloco.com/api/adcloud/publisher/v2/auth/tokens';
+const bidding = 'IN_APP_BIDDING';
 
 const formats = [
     ['reward', 'REWARD_VIDEO', 'MAX_Rewarded'],
@@ -8,19 +9,16 @@ const formats = [
 ];
 
 class MolocoError extends Error {
-    constructor(message, status = 502) {
+    constructor(message, status = 502, upstreamStatus) {
         super(message);
         this.status = status;
+        this.upstreamStatus = upstreamStatus;
     }
 }
 
-function result(code, payload) {
-    return Response.json({ code, ...payload }, { status: code, headers: { 'Cache-Control': 'no-store' } });
-}
-
 function errorResult(error) {
-    if (error instanceof MolocoError) return result(error.status, { message: error.message });
-    return result(502, { message: 'Moloco 查询结果未确认。' });
+    if (error instanceof MolocoError) return { code: error.status, message: error.message };
+    return { code: 502, message: 'Moloco 请求结果未确认，请到后台核对。' };
 }
 
 async function requestJson(url, options, label) {
@@ -30,7 +28,12 @@ async function requestJson(url, options, label) {
     } catch {
         throw new MolocoError(`${label}请求失败或超时。`);
     }
-    if (!response.ok) throw new MolocoError(`${label}失败（HTTP ${response.status}）。`);
+    if (!response.ok) {
+        const message = options.method === 'POST' && options.headers.Authorization && [401, 403].includes(response.status)
+            ? ' 请核对 Moloco API Key 是否有写入权限。'
+            : '';
+        throw new MolocoError(`${label}失败（HTTP ${response.status}）。${message}`, 502, response.status);
+    }
     const data = await response.json().catch(() => null);
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
         throw new MolocoError(`${label}返回了无法读取的数据。`);
@@ -48,15 +51,23 @@ async function molocoClient(env) {
     }, 'Moloco API Key 换取令牌');
     if (typeof token !== 'string' || !token.trim()) throw new MolocoError('Moloco 未返回可用令牌。');
 
-    return async (path, key, label) => {
-        const payload = await requestJson(apiBase + path, {
-            headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-        }, label);
-        const rows = payload[key] ?? [];
-        if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
-            throw new MolocoError(`${label}返回了无法读取的数据。`);
-        }
-        return rows;
+    function request(path, label, body) {
+        const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
+        if (body === undefined) return requestJson(apiBase + path, { headers }, label);
+        headers['Content-Type'] = 'application/json';
+        return requestJson(apiBase + path, { method: 'POST', headers, body: JSON.stringify(body) }, label);
+    }
+
+    return {
+        request,
+        async list(path, key, label) {
+            const payload = await request(path, label);
+            const rows = payload[key] ?? [];
+            if (!Array.isArray(rows) || rows.some(row => !row || typeof row !== 'object' || Array.isArray(row))) {
+                throw new MolocoError(`${label}返回了无法读取的数据。`);
+            }
+            return rows;
+        },
     };
 }
 
@@ -68,70 +79,189 @@ function requireId(id, label) {
 }
 
 export async function checkMolocoApi(env) {
+    let payload;
     try {
-        const list = await molocoClient(env);
-        await list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
-        return result(200, { message: 'Moloco API Key 鉴权与 Publisher 查询通过。' });
+        const client = await molocoClient(env);
+        await client.list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
+        payload = { code: 200, message: 'Moloco API Key 鉴权与 Publisher 查询通过。' };
     } catch (error) {
-        return errorResult(error);
+        payload = errorResult(error);
     }
+    return Response.json(payload, { status: payload.code, headers: { 'Cache-Control': 'no-store' } });
 }
 
 function matchesStore(app, input, storeIdFromURL) {
     if (app.device_os !== input.platform.toUpperCase()) return false;
     const urlId = storeIdFromURL(app.store_url, input.platform);
     if (urlId) return urlId === input.storeId;
-    if (input.platform !== 'android') return false;
+    if (input.platform === 'ios') return app.app_bundle === input.storeId;
     const packageNames = [app.app_bundle, app.sdk_properties?.package_name].filter(Boolean);
     return packageNames.length > 0 && packageNames.every(name => name === input.storeId);
 }
 
-function readPlacement(units, format, name) {
-    const sameFormat = units.filter(unit => unit.inventory_type === format);
-    const bidding = sameFormat.filter(unit => unit.sdk_properties?.auction_method === 'IN_APP_BIDDING');
-    const named = bidding.filter(unit => unit.title === name);
-    const matches = named.length ? named : bidding;
-    if (matches.length > 1) {
-        return { status: 'failed', message: '找到多个竞价广告位，请到 Moloco 后台核对。' };
+async function appleBundleId(input) {
+    const source = new URL(input.download_url);
+    const url = new URL('https://itunes.apple.com/lookup');
+    url.searchParams.set('id', input.storeId);
+    const country = source.pathname.match(/^\/([a-z]{2})\//i)?.[1];
+    if (country) url.searchParams.set('country', country);
+    const { results } = await requestJson(url, { headers: { Accept: 'application/json' } }, 'Apple App Store 查询');
+    const bundleId = Array.isArray(results)
+        ? results.find(app => String(app?.trackId) === input.storeId)?.bundleId
+        : '';
+    if (typeof bundleId !== 'string' || !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(bundleId)) {
+        throw new MolocoError('Apple App Store 未返回此应用的 Bundle ID，请核对应用所在地区和商店链接。', 422);
     }
-    if (!matches.length) {
-        const unknownAuction = sameFormat.some(unit => unit.sdk_properties?.auction_method !== 'WATERFALL');
-        return {
-            status: 'failed',
-            message: unknownAuction ? '该格式有广告位，但无法确认是否为竞价。' : '未找到该格式的竞价广告位。',
-        };
-    }
-    const [unit] = matches;
+    return bundleId;
+}
+
+function appIdentity(app) {
     return {
-        id: requireId(unit.id, 'Ad Unit ID'),
-        name: unit.title,
-        status: unit.disabled ? 'inactive' : 'existing',
+        id: requireId(app?.id, 'Publisher App ID'),
+        key: requireId(app?.sdk_properties?.app_key, 'App Key'),
     };
 }
 
-export async function lookupMolocoApp(env, input, storeIdFromURL) {
-    if (!input.storeId) return result(400, { message: '请填写 App Store 或 Google Play 链接。' });
+async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
+    if (!/^IAB(?:[1-9]|1\d|2[0-6])(?:-[1-9]\d?)?$/.test(input.category)) {
+        throw new MolocoError('新建 Moloco 应用需要选择有效的 IAB 分类。', 400);
+    }
+    if (input.app_name.length > 50) throw new MolocoError('Moloco 应用名称最多 50 个字符。', 400);
+
+    const packageName = input.platform === 'android' ? input.storeId : await appleBundleId(input);
+    const body = {
+        publisher_id: publisherId,
+        device_os: input.platform.toUpperCase(),
+        title: input.app_name,
+        category: input.category,
+        store_url: input.download_url,
+        app_bundle: input.storeId,
+        sdk_properties: { package_name: packageName },
+        is_subject_to_coppa: input.coppa,
+        is_subject_to_ccpa: input.ccpa,
+        disabled: true,
+    };
+
     try {
-        const list = await molocoClient(env);
-        const publishers = await list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
-        if (!publishers.length) return result(404, { message: '此 API Key 未返回可访问的 Moloco Publisher。' });
+        const { publisher_app: app } = await client.request('/publisher-apps', 'Moloco 创建应用', body);
+        appIdentity(app);
+        return { app, created: true };
+    } catch (error) {
+        const status = error.upstreamStatus;
+        if (status && status < 500 && status !== 409) throw error;
+        const matches = (await listApps(publisherId).catch(() => [])).filter(app => matchesStore(app, input, storeIdFromURL));
+        if (matches.length === 1) return { app: matches[0], created: false };
+        throw new MolocoError(`${errorResult(error).message} 请先在 Moloco 后台核对应用是否已创建。`);
+    }
+}
 
-        const publisherIds = new Set(publishers.map(row => requireId(row.id, 'Publisher ID')));
-        const appLists = await Promise.all([...publisherIds].map(id =>
-            list(`/publishers/${encodeURIComponent(id)}/publisher-apps`, 'publisher_apps', 'Moloco 应用查询')
-        ));
-        const matches = appLists.flat().filter(app => matchesStore(app, input, storeIdFromURL));
-        if (!matches.length) return result(404, { message: 'Moloco 未找到与该商店链接匹配的应用。' });
-        if (matches.length > 1) return result(409, { message: 'Moloco 找到多个匹配的应用，请到后台核对。' });
+function failedPlacement(message) {
+    return { status: 'failed', message };
+}
 
-        const [app] = matches;
-        const appId = requireId(app.id, 'Publisher App ID');
-        const appKey = requireId(app.sdk_properties?.app_key, 'App Key');
-        const units = await list(`/publisher-apps/${encodeURIComponent(appId)}/ad-units`, 'ad_units', 'Moloco 广告位查询');
-        const placements = Object.fromEntries(formats.map(([key, format, name]) =>
-            [key, readPlacement(units, format, name)]
-        ));
-        return result(200, { data: { app_id: appKey, app_name: app.title, is_app_exists: true, placements } });
+function placement(unit, status) {
+    return { id: requireId(unit?.id, 'Ad Unit ID'), name: unit.title, status: unit.disabled ? 'inactive' : status };
+}
+
+function findPlacement(units, format, name) {
+    const sameFormat = units.filter(unit => unit.inventory_type === format);
+    const eligible = sameFormat.filter(unit => unit.sdk_properties?.auction_method === bidding);
+    const named = eligible.filter(unit => unit.title === name);
+    const matches = named.length ? named : eligible;
+    if (matches.length > 1) return failedPlacement('找到多个竞价广告位，请到 Moloco 后台核对。');
+    if (matches.length) return placement(matches[0], 'existing');
+    if (sameFormat.some(unit => unit.sdk_properties?.auction_method !== 'WATERFALL')) {
+        return failedPlacement('该格式有广告位，但无法确认是否为竞价。');
+    }
+    if (units.some(unit => unit.title === name)) return failedPlacement('此广告位名称已被其他类型使用，请到 Moloco 后台核对。');
+    return null;
+}
+
+async function createPlacement(client, publisherId, appId, format, name) {
+    const params = new URLSearchParams({ publisher_id: publisherId });
+    const { ad_unit: unit } = await client.request(`/ad-units?${params}`, 'Moloco 创建广告位', {
+        publisher_app_id: appId,
+        title: name,
+        inventory_type: format,
+        sdk_properties: {
+            auction_method: bidding,
+            rendering_config: { template_type: 'DEFAULT', is_all_area_clickable: true },
+        },
+    });
+    return placement(unit, 'created');
+}
+
+async function readPlacements(client, listUnits, publisherId, appId, create) {
+    const units = await listUnits();
+    const placements = {};
+    let stopMessage;
+    for (const [key, format, name] of formats) {
+        try {
+            const found = findPlacement(units, format, name);
+            if (found || !create || stopMessage) {
+                placements[key] = found || failedPlacement(stopMessage || '未找到该格式的竞价广告位。');
+                continue;
+            }
+            placements[key] = await createPlacement(client, publisherId, appId, format, name);
+        } catch (error) {
+            const message = errorResult(error).message;
+            placements[key] = failedPlacement(message);
+            if (!create) continue;
+            const status = error.upstreamStatus;
+            if ([401, 403, 429].includes(status)) {
+                stopMessage = message;
+            } else if (!status || status >= 500 || status === 409) {
+                // A write may have succeeded before the response failed. Recheck before reporting failure.
+                const confirmed = await listUnits().then(rows => findPlacement(rows, format, name)).catch(() => null);
+                if (confirmed?.id) placements[key] = confirmed;
+                else {
+                    placements[key] = failedPlacement(`${message} 请到 Moloco 后台核对是否已创建。`);
+                    stopMessage = '前一个广告位的创建结果未确认，此广告位暂未提交。';
+                }
+            }
+        }
+    }
+    return placements;
+}
+
+export async function processMolocoApp(env, input, storeIdFromURL) {
+    if (!input.storeId) return { code: 400, message: '请填写 App Store 或 Google Play 链接。' };
+    try {
+        const client = await molocoClient(env);
+        const publishers = await client.list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
+        if (!publishers.length) return { code: 404, message: '此 API Key 未返回可访问的 Moloco Publisher。' };
+
+        const publisherIds = [...new Set(publishers.map(row => requireId(row.id, 'Publisher ID')))];
+        function listApps(id) {
+            return client.list(`/publishers/${encodeURIComponent(id)}/publisher-apps`, 'publisher_apps', 'Moloco 应用查询');
+        }
+        const appLists = await Promise.all(publisherIds.map(async publisherId => (await listApps(publisherId))
+            .filter(app => matchesStore(app, input, storeIdFromURL)).map(app => ({ publisherId, app }))));
+        const matches = appLists.flat();
+        if (matches.length > 1) return { code: 409, message: 'Moloco 找到多个匹配的应用，请到后台核对。' };
+
+        const publisherId = matches[0]?.publisherId ?? publisherIds[0];
+        let app = matches[0]?.app;
+        let created = false;
+        if (!app) {
+            if (!input.create) return { code: 404, message: 'Moloco 未找到与该商店链接匹配的应用。' };
+            if (publisherIds.length !== 1) {
+                return { code: 409, message: '此 API Key 可访问多个 Moloco Publisher，请先确认应用应建在哪个 Publisher。' };
+            }
+            ({ app, created } = await createApp(client, input, publisherId, listApps, storeIdFromURL));
+        }
+
+        const { id, key } = appIdentity(app);
+        const listUnits = () => client.list(`/publisher-apps/${encodeURIComponent(id)}/ad-units`, 'ad_units', 'Moloco 广告位查询');
+        let placements;
+        try {
+            placements = await readPlacements(client, listUnits, publisherId, id, input.create);
+        } catch (error) {
+            if (!input.create) throw error;
+            const failed = failedPlacement(errorResult(error).message);
+            placements = Object.fromEntries(formats.map(([formatKey]) => [formatKey, failed]));
+        }
+        return { code: 200, data: { app_id: key, app_name: app.title || input.app_name, is_app_exists: !created, placements } };
     } catch (error) {
         return errorResult(error);
     }

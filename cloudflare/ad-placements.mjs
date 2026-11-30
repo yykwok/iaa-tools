@@ -4,7 +4,7 @@ import { createAdMob } from './ad-providers/admob.mjs';
 import { createMintegral } from './ad-providers/mintegral.mjs';
 import { createIronSource } from './ad-providers/ironsource.mjs';
 import { createLiftoff } from './ad-providers/liftoff.mjs';
-import { checkMolocoApi, lookupMolocoApp } from './ad-providers/moloco-check.mjs';
+import { checkMolocoApi, processMolocoApp } from './ad-providers/moloco-check.mjs';
 import { createPangle } from './ad-providers/pangle.mjs';
 import { checkUnityRewarded, createUnity } from './ad-providers/unity.mjs';
 import { storeIdFromURL, validateInput } from './ad-providers/input.mjs';
@@ -59,6 +59,7 @@ export class AdPlacementLock extends DurableObject {
         // The ad platform owns application and placement records. This lock only protects a live request.
         this.running = true;
         try {
+            if (provider === 'moloco') return await processMolocoApp(this.env, input, storeIdFromURL);
             return { code: 200, data: await providers[provider](input, this.env) };
         } catch (error) {
             if (error instanceof AdError) return { code: error.status, message: error.message };
@@ -102,11 +103,13 @@ export default {
         if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) {
             return fail('请发送 JSON 格式的建位参数。', 415);
         }
-        if (provider !== 'moloco' && !env.AD_PLACEMENT_LOCKS) return fail('Cloudflare 尚未配置广告位并发绑定。', 503);
-
         try {
             const input = validateInput(await readInput(request), provider);
-            if (provider === 'moloco') return lookupMolocoApp(env, input, storeIdFromURL);
+            if (provider === 'moloco' && !input.create) {
+                const payload = await processMolocoApp(env, input, storeIdFromURL);
+                return json(payload, payload.code);
+            }
+            if (!env.AD_PLACEMENT_LOCKS) return fail('Cloudflare 尚未配置广告位并发绑定。', 503);
             const lock = env.AD_PLACEMENT_LOCKS.getByName(provider);
             const payload = await lock.create(provider, input);
             return json(payload, payload.code);
