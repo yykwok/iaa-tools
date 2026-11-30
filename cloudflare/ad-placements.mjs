@@ -4,6 +4,7 @@ import { createAdMob } from './ad-providers/admob.mjs';
 import { createMintegral } from './ad-providers/mintegral.mjs';
 import { createIronSource } from './ad-providers/ironsource.mjs';
 import { createLiftoff } from './ad-providers/liftoff.mjs';
+import { checkMolocoApi } from './ad-providers/moloco-check.mjs';
 import { createPangle } from './ad-providers/pangle.mjs';
 import { checkUnityRewarded, createUnity } from './ad-providers/unity.mjs';
 import { validateInput } from './ad-providers/input.mjs';
@@ -74,9 +75,15 @@ export default {
         const url = new URL(request.url);
         const provider = url.pathname.match(/^\/api\/ad-placements\/([a-z]+)$/)?.[1];
         const origin = env.AD_PLACEMENTS_ORIGIN || 'https://hiyyk.com';
-        if (url.origin !== origin || !Object.hasOwn(providers, provider)) return fail('未找到广告位接口。', 404);
+        if (url.origin !== origin || (provider !== 'moloco' && !Object.hasOwn(providers, provider))) {
+            return fail('未找到广告位接口。', 404);
+        }
         if (!(await accessAllowed(request, env))) return fail('请先登录 Cloudflare Access。', 401);
 
+        if (provider === 'moloco') {
+            if (request.method !== 'GET') return fail('Moloco 接口检查仅接受 GET。', 405);
+            return checkMolocoApi(env);
+        }
         if (request.method === 'GET') {
             const applicationId = url.searchParams.get('check_rewarded');
             if (provider === 'unity' && applicationId !== null) {

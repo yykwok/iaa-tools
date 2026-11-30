@@ -25,6 +25,7 @@ export default defineConfig({
             LIFTOFF_SECRET_TOKEN: bindings.secret(),
             MINTEGRAL_SKEY: bindings.secret(),
             MINTEGRAL_SECRET: bindings.secret(),
+            MOLOCO_API_KEY: bindings.secret(),
             PANGLE_USER_ID: bindings.secret(),
             PANGLE_ROLE_ID: bindings.secret(),
             PANGLE_SECURITY_KEY: bindings.secret(),
