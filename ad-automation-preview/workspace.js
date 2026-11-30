@@ -1,11 +1,10 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max1';
-import { resultView } from './results.js?v=max1';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=max2';
+import { resultView } from './results.js?v=max2';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
     { id: 'pangle', name: 'Pangle', icon: 'P', detail: 'App ID · 代码位 ID', fields: ['category-field'] },
-    { id: 'bigo', name: 'BIGO Ads', icon: 'B', detail: 'Server Bidding · App ID 与 Slot ID', fields: ['manual-id-fields'] },
     { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'In-app bidding · App Key 与 Ad Unit ID', fields: ['manual-id-fields'] },
     { id: 'mintegral', name: 'Mintegral', icon: 'M', detail: 'Placement ID · Unit ID',
         fields: ['mode-field', 'store-id-field'] },
@@ -92,7 +91,7 @@ for (const platform of platforms) {
     if (provider.manual) {
         options.querySelector('[data-app-id-label]').textContent = provider.appIdLabel;
         for (const label of options.querySelectorAll('[data-slot-id-label]')) {
-            label.textContent = `${label.dataset.slotIdLabel} ${provider.manualSlotLabel}`;
+            label.textContent = `${label.dataset.slotIdLabel} ${provider.maxSlotLabel}`;
         }
     }
     for (const input of form.querySelectorAll('[name="link_store"], [name="taxonomy"], [name="store_id"]')) {

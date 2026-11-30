@@ -37,21 +37,13 @@ export const providers = {
         appIdKey: 'app_id',
         appIdLabel: 'ironSource App Key',
         slotsKey: 'placements',
+        maxSlotLabel: 'Instance ID',
+        maxNetworkByMode: { bidding: 'IRONSOURCE_BIDDING', traditional: 'IRONSOURCE_NETWORK' },
     },
     admob: {
         appIdKey: 'app_id',
         appIdLabel: 'AdMob App ID',
         slotsKey: 'placements',
-    },
-    bigo: {
-        appIdKey: 'app_id',
-        appIdLabel: 'BIGO App ID',
-        slotsKey: 'placements',
-        manual: true,
-        dashboard: 'https://www.bigossp.com/login',
-        manualSlotLabel: 'Slot ID',
-        maxNetwork: 'BIGO_BIDDING',
-        maxAppField: 'App ID',
     },
     moloco: {
         appIdKey: 'app_id',
@@ -59,9 +51,8 @@ export const providers = {
         slotsKey: 'placements',
         manual: true,
         dashboard: 'https://publisher.moloco.cloud/',
-        manualSlotLabel: 'Ad Unit ID',
+        maxSlotLabel: 'Ad Unit ID',
         maxNetwork: 'MOLOCO_BIDDING',
-        maxAppField: 'App Key',
     },
 };
 

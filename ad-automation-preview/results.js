@@ -1,4 +1,4 @@
-import { readPlacements } from './providers.js?v=max1';
+import { readPlacements } from './providers.js?v=max2';
 
 function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -17,17 +17,30 @@ function addResultRow(list, label, value, state) {
     list.append(row);
 }
 
-function maxCredentials(input, provider, appId, slots) {
-    const rows = [['应用名称', '系统', '商店链接', 'MAX 网络', '广告格式', 'App ID', 'App Key', provider.manualSlotLabel]];
+function maxCredentials(input, network, appKey, slotLabel, slots) {
+    const rows = [['应用名称', '系统', '商店链接', 'MAX 网络', '广告格式', 'App ID', 'App Key', slotLabel]];
     for (const { format, id } of slots) {
-        rows.push([input.app_name, input.platform, input.download_url, provider.maxNetwork, format,
-            provider.maxAppField === 'App ID' ? appId : '',
-            provider.maxAppField === 'App Key' ? appId : '', id]);
+        rows.push([input.app_name, input.platform, input.download_url, network, format, '', appKey, id]);
     }
     return rows.map(row => row.map(value => {
         const cell = (value || '').replace(/[\t\r\n]+/g, ' ').trim();
         return /^[=+@-]/.test(cell) ? "'" + cell : cell;
     }).join('\t')).join('\n');
+}
+
+function addCopyButton(result, label, text) {
+    const copy = element('button', label, 'ad-copy');
+    copy.type = 'button';
+    const feedback = element('span', '', 'ad-copy-status');
+    copy.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(text);
+            feedback.textContent = '已复制';
+        } catch {
+            feedback.textContent = '复制失败，请手动选中 ID。';
+        }
+    });
+    result.append(copy, feedback);
 }
 
 export function resultView(result, provider) {
@@ -78,27 +91,22 @@ export function resultView(result, provider) {
             }
         }
         result.append(list);
+        if (!navigator.clipboard) return;
 
+        const maxNetwork = provider.maxNetwork ?? provider.maxNetworkByMode?.[input.mode];
+        const maxSlots = maxNetwork && appId && appId !== '1'
+            ? confirmed.filter(slot => !slot.needsActivation && slot.id !== '1')
+            : [];
+        if (maxSlots.length) {
+            addCopyButton(result, '复制 MAX 配置清单', maxCredentials(input, maxNetwork, appId, provider.maxSlotLabel, maxSlots));
+        }
+        if (provider.manual) return;
         const identifiers = confirmed.flatMap(({ label, id, placementId }) => placementId
             ? [`${label} ${provider.placementIdLabel}\t${placementId}`, `${label} ${provider.slotIdLabel}\t${id}`]
             : [`${label}\t${id}`]);
         if (appId) identifiers.unshift(`${provider.appIdLabel}\t${appId}`);
         if (gameId) identifiers.unshift(`${provider.gameIdLabel}\t${gameId}`);
-        if (!navigator.clipboard || (provider.manual ? !appId || !confirmed.length : !identifiers.length)) return;
-
-        const text = provider.manual ? maxCredentials(input, provider, appId, confirmed) : identifiers.join('\n');
-        const copy = element('button', provider.manual ? '复制 MAX 配置清单' : '复制已确认的 ID', 'ad-copy');
-        copy.type = 'button';
-        const feedback = element('span', '', 'ad-copy-status');
-        copy.addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(text);
-                feedback.textContent = '已复制';
-            } catch {
-                feedback.textContent = '复制失败，请手动选中 ID。';
-            }
-        });
-        result.append(copy, feedback);
+        if (identifiers.length) addCopyButton(result, '复制已确认的 ID', identifiers.join('\n'));
     }
 
     return { showStatus, showResult };
