@@ -90,6 +90,12 @@ for (const platform of platforms) {
     button.textContent = provider.manual ? '整理 ID' : '创建或复用广告位';
     link.href = provider.manual ? 'https://publisher.moloco.cloud/' : provider.endpoint;
     link.textContent = provider.manual ? '打开 Moloco 后台' : '检查接口';
+    if (id === 'moloco') {
+        const apiCheck = link.cloneNode();
+        apiCheck.href = provider.endpoint;
+        apiCheck.textContent = '检查 Moloco API';
+        link.after(apiCheck);
+    }
 
     for (const field of fields || []) options.append(document.getElementById(field).content.cloneNode(true));
     for (const input of form.querySelectorAll('[name="link_store"], [name="taxonomy"], [name="store_id"]')) {
