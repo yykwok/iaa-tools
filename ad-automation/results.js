@@ -1,4 +1,4 @@
-import { readPlacements } from './providers.js';
+import { readPlacements } from './providers.js?v=moloco2';
 
 function element(tag, text, className) {
     const node = document.createElement(tag);

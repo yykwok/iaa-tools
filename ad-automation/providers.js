@@ -80,7 +80,7 @@ function readSlot(slot, provider) {
     }
     const placementId = provider.placementIdLabel ? identifier(slot.placement_id) : '';
     if (provider.placementIdLabel && !placementId) return { name, status: '未确认 Placement ID' };
-    if (slot.status === 'existing') return { id, name, placementId, status: '已复用' };
+    if (slot.status === 'existing') return { id, name, placementId, status: provider.lookup ? '已找到' : '已复用' };
     if (slot.status === 'created' || slot.is_new === true) return { id, name, placementId, status: '新建' };
     if (slot.status === 'inactive') return { id, name, needsActivation: true, status: '已返回 ID · 请到后台启用' };
     if (provider.manual) return { id, name, status: '手动录入' };
@@ -96,7 +96,7 @@ export function readPlacements(data, provider) {
     const legacyUnityId = provider.gameIdLabel ? identifier(data.unity_project_id) : '';
     const appId = identifier(data[provider.appIdKey]) || legacyUnityId;
     let appStatus = appId && typeof data.is_app_exists === 'boolean'
-        ? (data.is_app_exists ? '已复用' : '新建')
+        ? (data.is_app_exists ? (provider.lookup ? '已找到' : '已复用') : '新建')
         : '';
     if (appStatus === '已复用' && provider.appIdKey === 'pangle_app_id' && data.platform_verified !== true) {
         appStatus = '已复用 · 请在 Pangle 核对应用平台';

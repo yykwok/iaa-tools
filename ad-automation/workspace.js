@@ -1,5 +1,5 @@
-import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
-import { resultView } from './results.js';
+import { providers, requestPlacements, workerEndpoint } from './providers.js?v=moloco2';
+import { resultView } from './results.js?v=moloco2';
 import { trackAdRequest } from './request-timing.js?v=2';
 import { bindStorePlatform } from './store-platform.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
@@ -7,7 +7,7 @@ import { enhanceForm } from './glass-controls.js?v=glass2';
 const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
     { id: 'pangle', name: 'Pangle', icon: 'P', detail: 'App ID · 代码位 ID', fields: ['category-field'] },
-    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: '后台建位 · 整理 ID', fields: ['moloco-fields'] },
+    { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'App Key · Ad Unit ID' },
     { id: 'mintegral', name: 'Mintegral', icon: 'M', detail: 'Placement ID · Unit ID',
         fields: ['mode-field', 'store-id-field'] },
     { id: 'liftoff', name: 'Liftoff Monetize', icon: 'L', detail: 'App ID · Reference ID',
@@ -37,10 +37,10 @@ function showValidation(control, message) {
 function validateSharedInput(platformId, provider) {
     if (!sharedForm.reportValidity()) return false;
     if (!appName.value.trim()) return showValidation(appName, '请输入应用名称。');
-    if (platformId === 'pangle' && !storeUrl.value.trim()) {
-        return showValidation(storeUrl, 'Pangle 需要 App Store 或 Google Play 链接。');
+    if ((platformId === 'pangle' || provider.lookup) && !storeUrl.value.trim()) {
+        return showValidation(storeUrl, '请填写 App Store 或 Google Play 链接。');
     }
-    if (!provider.manual && platformId !== 'admob' && !coppa.value) {
+    if (!provider.lookup && platformId !== 'admob' && !coppa.value) {
         return showValidation(coppa, '请选择应用是否面向儿童。');
     }
     return true;
@@ -67,7 +67,9 @@ sharedForm.addEventListener('input', event => {
 
 for (const platform of platforms) {
     const { id, name, icon, detail, fields } = platform;
-    const provider = { ...providers[id], endpoint: workerEndpoint(id) };
+    const lookup = id === 'moloco';
+    const provider = { ...providers[id], endpoint: workerEndpoint(id), lookup };
+    if (lookup) provider.manual = false;
     const card = cardTemplate.content.firstElementChild.cloneNode(true);
     const toggle = card.querySelector('input[role="switch"]');
     const body = card.querySelector('.build-platform-body');
@@ -87,14 +89,15 @@ for (const platform of platforms) {
     body.id = `platform-fields-${id}`;
     toggle.setAttribute('aria-label', `启用 ${name}`);
     toggle.setAttribute('aria-controls', body.id);
-    button.textContent = provider.manual ? '整理 ID' : '创建或复用广告位';
-    link.href = provider.manual ? 'https://publisher.moloco.cloud/' : provider.endpoint;
-    link.textContent = provider.manual ? '打开 Moloco 后台' : '检查接口';
-    if (id === 'moloco') {
-        const apiCheck = link.cloneNode();
-        apiCheck.href = provider.endpoint;
-        apiCheck.textContent = '检查 Moloco API';
-        link.after(apiCheck);
+    button.textContent = lookup ? '查询已有广告位' : '创建或复用广告位';
+    const checkLabel = lookup ? '检查 Moloco API' : '检查接口';
+    link.href = provider.endpoint;
+    link.textContent = checkLabel;
+    if (lookup) {
+        const manual = link.cloneNode();
+        manual.href = './moloco/';
+        manual.textContent = '手动整理 ID';
+        link.after(manual);
     }
 
     for (const field of fields || []) options.append(document.getElementById(field).content.cloneNode(true));
@@ -130,29 +133,17 @@ for (const platform of platforms) {
         if (taxonomyCode && input.taxonomy === 'lookup') input.taxonomy = '';
         if (taxonomyCode && input.taxonomy === 'manual') input.taxonomy = taxonomyCode.value.trim();
         if (input.app_category_code) input.app_category_code = Number(input.app_category_code);
-        if (provider.manual) {
-            result.showResult({
-                app_id: input.app_id,
-                placements: {
-                    reward: { id: input.reward_id },
-                    inter: { id: input.inter_id },
-                    banner: { id: input.banner_id },
-                },
-            }, input);
-            return;
-        }
-
         const category = form.elements.namedItem('app_category_code')?.selectedOptions[0]?.text;
         const buttonText = button.textContent;
         toggle.disabled = true;
         button.disabled = true;
-        button.textContent = '正在提交…';
-        result.showStatus('正在提交建位请求…', 'pending');
+        button.textContent = lookup ? '正在查询…' : '正在提交…';
+        result.showStatus(lookup ? '正在查询 Moloco 广告位…' : '正在提交建位请求…', 'pending');
         const request = trackAdRequest(() => requestPlacements(provider, input));
         try {
             result.showResult(await request.response, input, category);
             link.href = provider.endpoint;
-            link.textContent = '检查接口';
+            link.textContent = checkLabel;
         } catch (error) {
             if (error.loginPath) {
                 link.href = error.loginPath;
