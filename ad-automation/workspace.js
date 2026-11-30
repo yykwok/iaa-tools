@@ -1,6 +1,7 @@
 import { providers, requestPlacements, workerEndpoint } from './providers.js?v=login1';
 import { resultView } from './results.js';
 import { trackAdRequest } from './request-timing.js?v=2';
+import { bindStorePlatform } from './store-platform.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
 
 const platforms = [
@@ -17,6 +18,7 @@ const platforms = [
 ];
 
 const sharedForm = document.getElementById('shared-app');
+bindStorePlatform(sharedForm);
 const appName = sharedForm.elements.namedItem('app_name');
 const storeUrl = sharedForm.elements.namedItem('download_url');
 const coppa = sharedForm.elements.namedItem('coppa');

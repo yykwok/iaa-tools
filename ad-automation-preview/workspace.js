@@ -1,6 +1,7 @@
 import { providers, readPlacements, requestPlacements, workerEndpoint } from './providers.js?v=max2';
 import { resultView } from './results.js?v=max2';
 import { trackAdRequest } from '../ad-automation/request-timing.js?v=2';
+import { bindStorePlatform } from '../ad-automation/store-platform.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=maxcsv1';
 import { initMaxCsvPanel } from './max-csv-panel.js?v=maxcsv1';
 
@@ -18,6 +19,7 @@ const platforms = [
 ];
 
 const sharedForm = document.getElementById('shared-app');
+bindStorePlatform(sharedForm);
 const appName = sharedForm.elements.namedItem('app_name');
 const storeUrl = sharedForm.elements.namedItem('download_url');
 const coppa = sharedForm.elements.namedItem('coppa');

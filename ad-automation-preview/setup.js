@@ -1,4 +1,5 @@
 import { workerEndpoint } from './providers.js?v=max2';
+import { bindStorePlatform } from '../ad-automation/store-platform.js?v=1';
 
 const pages = {
     admob: {
@@ -37,6 +38,7 @@ const name = new URLSearchParams(location.search).get('provider');
 if (Object.hasOwn(pages, name)) {
     const page = pages[name];
     const form = document.getElementById('adForm');
+    bindStorePlatform(form);
     form.dataset.provider = name;
     form.dataset.worker = 'true';
     document.title = page.title;
