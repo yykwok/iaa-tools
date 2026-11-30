@@ -4,10 +4,10 @@ import { createAdMob } from './ad-providers/admob.mjs';
 import { createMintegral } from './ad-providers/mintegral.mjs';
 import { createIronSource } from './ad-providers/ironsource.mjs';
 import { createLiftoff } from './ad-providers/liftoff.mjs';
-import { checkMolocoApi } from './ad-providers/moloco-check.mjs';
+import { checkMolocoApi, lookupMolocoApp } from './ad-providers/moloco-check.mjs';
 import { createPangle } from './ad-providers/pangle.mjs';
 import { checkUnityRewarded, createUnity } from './ad-providers/unity.mjs';
-import { validateInput } from './ad-providers/input.mjs';
+import { storeIdFromURL, validateInput } from './ad-providers/input.mjs';
 import { AdError } from './ad-providers/shared.mjs';
 
 const providers = {
@@ -80,10 +80,7 @@ export default {
         }
         if (!(await accessAllowed(request, env))) return fail('请先登录 Cloudflare Access。', 401);
 
-        if (provider === 'moloco') {
-            if (request.method !== 'GET') return fail('Moloco 接口检查仅接受 GET。', 405);
-            return checkMolocoApi(env);
-        }
+        if (provider === 'moloco' && request.method === 'GET') return checkMolocoApi(env);
         if (request.method === 'GET') {
             const applicationId = url.searchParams.get('check_rewarded');
             if (provider === 'unity' && applicationId !== null) {
@@ -105,10 +102,11 @@ export default {
         if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') || '')) {
             return fail('请发送 JSON 格式的建位参数。', 415);
         }
-        if (!env.AD_PLACEMENT_LOCKS) return fail('Cloudflare 尚未配置广告位并发绑定。', 503);
+        if (provider !== 'moloco' && !env.AD_PLACEMENT_LOCKS) return fail('Cloudflare 尚未配置广告位并发绑定。', 503);
 
         try {
             const input = validateInput(await readInput(request), provider);
+            if (provider === 'moloco') return lookupMolocoApp(env, input, storeIdFromURL);
             const lock = env.AD_PLACEMENT_LOCKS.getByName(provider);
             const payload = await lock.create(provider, input);
             return json(payload, payload.code);

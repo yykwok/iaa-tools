@@ -34,6 +34,7 @@ export function validateInput(data, provider) {
     }
 
     const input = { app_name, platform, download_url, storeId };
+    if (provider === 'moloco') return input;
     if (provider === 'admob') {
         if (storeId && data.link_store !== 'yes') {
             throw new AdError('请确认 AdMob 应用的商店关联。', 400);
