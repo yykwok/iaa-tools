@@ -1,5 +1,5 @@
 import { providers, requestPlacements, workerEndpoint } from './providers.js?v=moloco2';
-import { resultView } from './results.js?v=moloco4';
+import { resultView } from './results.js?v=moloco5';
 import { trackAdRequest } from './request-timing.js?v=2';
 import { bindStorePlatform } from './store-platform.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=glass2';
@@ -8,7 +8,7 @@ const platforms = [
     { id: 'unity', name: 'Unity Ads', icon: 'U', detail: 'Game ID · Placement ID' },
     { id: 'pangle', name: 'Pangle', icon: 'P', detail: 'App ID · 代码位 ID', fields: ['category-field'] },
     { id: 'moloco', name: 'Moloco', icon: 'Mo', detail: 'App Key · Ad Unit ID',
-        fields: ['moloco-category-field', 'ccpa-field'] },
+        fields: ['moloco-availability-field', 'moloco-category-field', 'ccpa-field'] },
     { id: 'mintegral', name: 'Mintegral', icon: 'M', detail: 'Placement ID · Unit ID',
         fields: ['mode-field', 'store-id-field'] },
     { id: 'liftoff', name: 'Liftoff Monetize', icon: 'L', detail: 'App ID · Reference ID',
@@ -63,6 +63,9 @@ sharedForm.addEventListener('input', event => {
     const consent = list.querySelector('[name="link_store"]');
     consent.checked = false;
     consent.dispatchEvent(new Event('change', { bubbles: true }));
+    const availability = list.querySelector('[name="moloco_available_in_store"]');
+    availability.checked = false;
+    availability.dispatchEvent(new Event('change', { bubbles: true }));
     syncStoreFields();
 });
 

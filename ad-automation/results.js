@@ -29,6 +29,7 @@ export function resultView(result, provider) {
         const confirmed = slots.filter(slot => slot.id);
         const inactive = slots.filter(slot => slot.needsActivation).length;
         const appKeyPending = response.app_key_pending === true && !appId;
+        const availabilityError = response.app_availability_error;
         if (provider.manual) {
             showStatus(`已录入 ${confirmed.length}/${slots.length} 个广告位 ID，请对照 Moloco 后台核对。`, 'partial');
         } else if (appKeyPending) {
@@ -39,6 +40,8 @@ export function resultView(result, provider) {
             showStatus(`已确认 ${confirmed.length}/${slots.length} 个广告位，请核对其余结果。`, 'partial');
         } else if (inactive) {
             showStatus(`已返回全部 ID，${inactive} 个实例需要在平台后台启用。`, 'partial');
+        } else if (availabilityError) {
+            showStatus('应用和 3 个广告位已确认。商店状态更新待确认。', 'partial');
         } else {
             showStatus('应用和 3 个广告位已确认。', 'success');
         }
@@ -51,6 +54,10 @@ export function resultView(result, provider) {
         if (gameId) addResultRow(list, provider.gameIdLabel, element('code', gameId));
         addResultRow(list, provider.appIdLabel, appId ? element('code', appId) : element('span', '未确认'),
             appKeyPending ? '请在 Moloco 应用详情核对' : appStatus);
+        if (typeof response.app_available_in_store === 'boolean') {
+            const status = availabilityError ? '待确认' : response.app_available_in_store ? '已公开上架' : '未公开上架';
+            addResultRow(list, '商店上架状态', element('span', status), availabilityError);
+        }
         for (const { label, name, id, placementId, status } of slots) {
             const detail = name && id && name !== id ? `${name} · ${status}` : status;
             const value = id ? element('code', id) : element('span', '未确认');

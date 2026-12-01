@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="./form.css?v=timing2">
     <link rel="stylesheet" href="./glass-controls.css?v=glass3">
     <link rel="stylesheet" href="./workspace.css?v=moloco3">
-    <script type="module" src="./workspace.js?v=moloco4"></script>
+    <script type="module" src="./workspace.js?v=moloco5"></script>
 </head>
 <body class="console ad-controls ad-workspace">
 <nav class="dock" aria-label="主导航">
@@ -157,6 +157,12 @@
     <label class="build-field" hidden>
         <span>Moloco IAB 分类代码</span>
         <input type="text" data-taxonomy-code="moloco_category" maxlength="10" required disabled>
+    </label>
+</template>
+<template id="moloco-availability-field">
+    <label class="build-consent">
+        <input type="checkbox" name="moloco_available_in_store" value="1">
+        <span>应用已在商店公开上架（提交时同步到 Moloco）</span>
     </label>
 </template>
 <template id="ccpa-field">
