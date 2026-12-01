@@ -1,4 +1,5 @@
 const apiBase = 'https://sdkpubapi-us.dsp-api.moloco.com/api/adcloud/publisher/v2';
+const legacyApiBase = 'https://sdkpubapi-us.dsp-api.moloco.com/api/adcloud/publisher/v1';
 const tokenUrl = 'https://sdkpubapi.moloco.com/api/adcloud/publisher/v2/auth/tokens';
 const bidding = 'IN_APP_BIDDING';
 
@@ -60,6 +61,11 @@ async function molocoClient(env) {
 
     return {
         request,
+        readLegacyPublishers() {
+            return requestJson(legacyApiBase + '/auth/publishers', {
+                headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+            }, 'Moloco 旧版 Publisher 查询');
+        },
         async list(path, key, label) {
             const payload = await request(path, label);
             const rows = payload[key] ?? [];
@@ -87,12 +93,51 @@ function readAppKey(app) {
     return validId(trimmed) && /[A-Za-z0-9]/.test(trimmed) && !/^0+$/.test(trimmed) ? trimmed : '';
 }
 
-export async function checkMolocoApi(env) {
+async function checkPlatformId(client, publishers) {
+    if (publishers.length !== 1 || !validId(publishers[0]?.id)) {
+        return { platform_id_status: 'publisher_ambiguous' };
+    }
+    const [publisher] = publishers;
+    const publisherPath = `/publishers/${encodeURIComponent(publisher.id)}`;
+    const [details, legacy, apps] = await Promise.allSettled([
+        client.request(publisherPath, 'Moloco Publisher 详情查询'),
+        client.readLegacyPublishers(),
+        client.list(publisherPath + '/publisher-apps', 'publisher_apps', 'Moloco 应用查询'),
+    ]);
+    const detail = details.value?.publisher;
+    const legacyRows = legacy.value?.user_publishers;
+    const candidates = [
+        publisher.platform_id,
+        detail?.id === publisher.id ? detail.platform_id : '',
+        ...(Array.isArray(legacyRows)
+            ? legacyRows.filter(row => row?.publisher_id === publisher.id).map(row => row.platform_id)
+            : []),
+    ].filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id) && !/^0+$/.test(id));
+    const platformIds = new Set(candidates);
+    const prefixes = new Set((apps.value ?? []).flatMap(app => {
+        if (app.publisher_id && app.publisher_id !== publisher.id) return [];
+        return readAppKey(app).match(/^([A-Za-z0-9_-]+):[A-Za-z0-9_-]+$/)?.slice(1) ?? [];
+    }));
+    const [platformId] = platformIds;
+    const matches = platformIds.size === 1 && prefixes.size === 1 && prefixes.has(platformId);
+    const platform_id_status = matches ? 'verified'
+        : platformIds.size > 1 || (platformId && prefixes.size && !matches) ? 'conflicting'
+            : platformId ? 'prefix_unavailable' : 'unavailable';
+    return {
+        publisher_id: publisher.id,
+        platform_id_status,
+        platform_id: platformIds.size === 1 ? platformId : undefined,
+        legacy_lookup_http: legacy.status === 'rejected' ? legacy.reason?.upstreamStatus : undefined,
+    };
+}
+
+export async function checkMolocoApi(env, verifyPlatformId = false) {
     let payload;
     try {
         const client = await molocoClient(env);
-        await client.list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
+        const publishers = await client.list('/auth/publishers', 'publishers', 'Moloco Publisher 查询');
         payload = { code: 200, message: 'Moloco API Key 鉴权与 Publisher 查询通过。' };
+        if (verifyPlatformId) payload.data = await checkPlatformId(client, publishers);
     } catch (error) {
         payload = errorResult(error);
     }

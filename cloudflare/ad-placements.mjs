@@ -81,7 +81,9 @@ export default {
         }
         if (!(await accessAllowed(request, env))) return fail('请先登录 Cloudflare Access。', 401);
 
-        if (provider === 'moloco' && request.method === 'GET') return checkMolocoApi(env);
+        if (provider === 'moloco' && request.method === 'GET') {
+            return checkMolocoApi(env, url.searchParams.get('check_platform_id') === '1');
+        }
         if (request.method === 'GET') {
             const applicationId = url.searchParams.get('check_rewarded');
             if (provider === 'unity' && applicationId !== null) {
