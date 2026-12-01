@@ -1,5 +1,5 @@
 import { providers, requestPlacements, workerEndpoint } from './providers.js?v=moloco2';
-import { resultView } from './results.js?v=moloco2';
+import { resultView } from './results.js?v=moloco4';
 import { trackAdRequest } from './request-timing.js?v=2';
 import { bindStorePlatform } from './store-platform.js?v=1';
 import { enhanceForm } from './glass-controls.js?v=glass2';

@@ -28,8 +28,11 @@ export function resultView(result, provider) {
         const { appId, gameId, appName, appStatus, slots } = readPlacements(response, provider);
         const confirmed = slots.filter(slot => slot.id);
         const inactive = slots.filter(slot => slot.needsActivation).length;
+        const appKeyPending = response.app_key_pending === true && !appId;
         if (provider.manual) {
             showStatus(`已录入 ${confirmed.length}/${slots.length} 个广告位 ID，请对照 Moloco 后台核对。`, 'partial');
+        } else if (appKeyPending) {
+            showStatus(`已确认 ${confirmed.length}/${slots.length} 个广告位。App Key 待确认。`, 'partial');
         } else if (!appId && confirmed.length === 0) {
             showStatus('接口未返回可确认的应用或广告位 ID。', 'error');
         } else if (!appId || confirmed.length < slots.length) {
@@ -46,7 +49,8 @@ export function resultView(result, provider) {
         addResultRow(list, '所选平台', element('span', platform));
         if (category) addResultRow(list, '应用类别', element('span', category));
         if (gameId) addResultRow(list, provider.gameIdLabel, element('code', gameId));
-        addResultRow(list, provider.appIdLabel, appId ? element('code', appId) : element('span', '未确认'), appStatus);
+        addResultRow(list, provider.appIdLabel, appId ? element('code', appId) : element('span', '未确认'),
+            appKeyPending ? '请在 Moloco 应用详情核对' : appStatus);
         for (const { label, name, id, placementId, status } of slots) {
             const detail = name && id && name !== id ? `${name} · ${status}` : status;
             const value = id ? element('code', id) : element('span', '未确认');
