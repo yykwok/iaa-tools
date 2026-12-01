@@ -61,10 +61,10 @@ async function molocoClient(env) {
 
     return {
         request,
-        readLegacyPublishers() {
-            return requestJson(legacyApiBase + '/auth/publishers', {
+        readLegacy(path, label) {
+            return requestJson(legacyApiBase + path, {
                 headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-            }, 'Moloco 旧版 Publisher 查询');
+            }, label);
         },
         async list(path, key, label) {
             const payload = await request(path, label);
@@ -101,7 +101,7 @@ async function checkPlatformId(client, publishers) {
     const publisherPath = `/publishers/${encodeURIComponent(publisher.id)}`;
     const [details, legacy, apps] = await Promise.allSettled([
         client.request(publisherPath, 'Moloco Publisher 详情查询'),
-        client.readLegacyPublishers(),
+        client.readLegacy('/auth/publishers', 'Moloco 旧版 Publisher 查询'),
         client.list(publisherPath + '/publisher-apps', 'publisher_apps', 'Moloco 应用查询'),
     ]);
     const detail = details.value?.publisher;
@@ -169,7 +169,39 @@ async function appleBundleId(input) {
     return bundleId;
 }
 
-async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFromURL) {
+async function readScopedLegacyAppKey(client, appPath, app, input, publishers, storeIdFromURL) {
+    const missingPrefix = app.sdk_properties?.app_key;
+    const suffix = typeof missingPrefix === 'string' ? missingPrefix.match(/^:([A-Za-z0-9_-]+)$/)?.[1] : '';
+    if (!suffix) return '';
+
+    const verified = await checkPlatformId(client, publishers);
+    if (verified.platform_id_status !== 'verified' || verified.publisher_id !== app.publisher_id) {
+        console.info(JSON.stringify({ event: 'moloco_legacy_app_key_check', result: 'platform_unverified' }));
+        return '';
+    }
+    const path = `/platforms/${encodeURIComponent(verified.platform_id)}${appPath}`;
+    try {
+        const { publisher_app: legacy } = await client.readLegacy(path, 'Moloco 旧版应用详情查询');
+        if (legacy?.id !== app.id || (legacy.publisher_id && legacy.publisher_id !== app.publisher_id)
+            || !matchesStore(legacy, input, storeIdFromURL)) {
+            console.info(JSON.stringify({ event: 'moloco_legacy_app_key_check', result: 'identity_mismatch' }));
+            return '';
+        }
+        const key = readAppKey(legacy);
+        const confirmed = key === `${verified.platform_id}:${suffix}`;
+        console.info(JSON.stringify({ event: 'moloco_legacy_app_key_check', result: confirmed ? 'complete' : 'unconfirmed' }));
+        return confirmed ? key : '';
+    } catch (error) {
+        console.info(JSON.stringify({
+            event: 'moloco_legacy_app_key_check',
+            result: 'request_failed',
+            upstreamStatus: error instanceof MolocoError ? error.upstreamStatus : undefined,
+        }));
+        return '';
+    }
+}
+
+async function resolveAppKey(client, appPath, app, input, publisherId, publishers, storeIdFromURL) {
     const listedKey = readAppKey(app);
     if (listedKey) return listedKey;
 
@@ -219,6 +251,10 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
     const sdkRegistered = details.integration_type === 'SDK' && details.publisher_id === publisherId
         && details.app_bundle === input.storeId && matchesStore(details, input, storeIdFromURL)
         && (input.platform === 'android' ? packageName === input.storeId : validId(packageName));
+    if (sdkRegistered && !input.create) {
+        const legacyKey = await readScopedLegacyAppKey(client, appPath, details, input, publishers, storeIdFromURL);
+        if (legacyKey) return legacyKey;
+    }
     console.warn(JSON.stringify({
         event: 'moloco_app_key_unconfirmed',
         creationRequested: Boolean(input.create),
@@ -368,7 +404,7 @@ export async function processMolocoApp(env, input, storeIdFromURL) {
 
         const id = requireId(app.id, 'Publisher App ID');
         const appPath = `/publisher-apps/${encodeURIComponent(id)}`;
-        const key = await resolveAppKey(client, appPath, app, input, publisherId, storeIdFromURL);
+        const key = await resolveAppKey(client, appPath, app, input, publisherId, publishers, storeIdFromURL);
         const listUnits = () => client.list(`${appPath}/ad-units`, 'ad_units', 'Moloco 广告位查询');
         let placements;
         try {
