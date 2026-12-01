@@ -205,12 +205,7 @@ async function resolveAppKey(client, appPath, app, input, publisherId, publisher
     const listedKey = readAppKey(app);
     if (listedKey) return listedKey;
 
-    async function readDetails() {
-        const { publisher_app: details } = await client.request(appPath, 'Moloco 应用详情查询');
-        if (details?.id !== app.id) throw new MolocoError('Moloco 返回的应用详情与已匹配的应用不一致。');
-        return details;
-    }
-
+    const readDetails = () => readAppDetails(client, appPath, app.id);
     let details = await readDetails();
     const detailKey = readAppKey(details);
     if (detailKey) return detailKey;
@@ -290,7 +285,7 @@ async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
         sdk_properties: { package_name: packageName },
         is_subject_to_coppa: input.coppa,
         is_subject_to_ccpa: input.ccpa,
-        disabled: true,
+        disabled: !input.appAvailableInStore,
     };
 
     try {
@@ -304,6 +299,31 @@ async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
         if (matches.length === 1) return { app: matches[0], created: false };
         throw new MolocoError(`${errorResult(error).message} 请先在 Moloco 后台核对应用是否已创建。`);
     }
+}
+
+async function readAppDetails(client, appPath, appId) {
+    const { publisher_app: details } = await client.request(appPath, 'Moloco 应用详情查询');
+    if (details?.id !== appId) throw new MolocoError('Moloco 返回的应用详情与已匹配的应用不一致。');
+    return details;
+}
+
+async function markAppAvailable(client, appPath, appId, publisherId, input, storeIdFromURL) {
+    const details = await readAppDetails(client, appPath, appId);
+    if (details.publisher_id !== publisherId || !matchesStore(details, input, storeIdFromURL)) {
+        throw new MolocoError('Moloco 上架状态未更新，应用详情与所选商店记录不一致。', 409);
+    }
+    if (!details.disabled) return details;
+
+    let updateError;
+    try {
+        await client.request(appPath, 'Moloco 同步商店上架状态', { ...details, disabled: false }, 'PUT');
+    } catch (error) {
+        updateError = error;
+    }
+    const confirmed = await readAppDetails(client, appPath, appId);
+    if (confirmed.disabled) throw updateError ?? new MolocoError('Moloco 尚未确认应用已上架。请在应用详情核对。');
+    console.info(JSON.stringify({ event: 'moloco_app_store_availability_confirmed' }));
+    return confirmed;
 }
 
 function failedPlacement(message) {
@@ -404,6 +424,14 @@ export async function processMolocoApp(env, input, storeIdFromURL) {
 
         const id = requireId(app.id, 'Publisher App ID');
         const appPath = `/publisher-apps/${encodeURIComponent(id)}`;
+        let availabilityError;
+        if (input.appAvailableInStore && (created || app.disabled)) {
+            try {
+                app = await markAppAvailable(client, appPath, id, publisherId, input, storeIdFromURL);
+            } catch (error) {
+                availabilityError = errorResult(error).message;
+            }
+        }
         const key = await resolveAppKey(client, appPath, app, input, publisherId, publishers, storeIdFromURL);
         const listUnits = () => client.list(`${appPath}/ad-units`, 'ad_units', 'Moloco 广告位查询');
         let placements;
@@ -416,7 +444,15 @@ export async function processMolocoApp(env, input, storeIdFromURL) {
         }
         return {
             code: 200,
-            data: { app_id: key, app_key_pending: !key, app_name: app.title || input.app_name, is_app_exists: !created, placements },
+            data: {
+                app_id: key,
+                app_key_pending: !key,
+                app_name: app.title || input.app_name,
+                is_app_exists: !created,
+                app_available_in_store: !app.disabled,
+                app_availability_error: availabilityError,
+                placements,
+            },
         };
     } catch (error) {
         return errorResult(error);

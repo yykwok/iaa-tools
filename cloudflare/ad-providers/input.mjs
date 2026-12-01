@@ -47,6 +47,7 @@ export function validateInput(data, provider) {
             create: true,
             coppa: data.coppa === '1',
             ccpa: data.ccpa === '1',
+            appAvailableInStore: data.moloco_available_in_store === '1',
             category: typeof data.moloco_category === 'string' ? data.moloco_category.trim() : '',
         };
     }
