@@ -29,7 +29,7 @@ async function requestJson(url, options, label) {
         throw new MolocoError(`${label}请求失败或超时。`);
     }
     if (!response.ok) {
-        const message = options.method === 'POST' && options.headers.Authorization && [401, 403].includes(response.status)
+        const message = ['POST', 'PUT'].includes(options.method) && options.headers.Authorization && [401, 403].includes(response.status)
             ? ' 请核对 Moloco API Key 是否有写入权限。'
             : '';
         throw new MolocoError(`${label}失败（HTTP ${response.status}）。${message}`, 502, response.status);
@@ -51,11 +51,11 @@ async function molocoClient(env) {
     }, 'Moloco API Key 换取令牌');
     if (typeof token !== 'string' || !token.trim()) throw new MolocoError('Moloco 未返回可用令牌。');
 
-    function request(path, label, body) {
+    function request(path, label, body, method = 'POST') {
         const headers = { Accept: 'application/json', Authorization: `Bearer ${token}` };
         if (body === undefined) return requestJson(apiBase + path, { headers }, label);
         headers['Content-Type'] = 'application/json';
-        return requestJson(apiBase + path, { method: 'POST', headers, body: JSON.stringify(body) }, label);
+        return requestJson(apiBase + path, { method, headers, body: JSON.stringify(body) }, label);
     }
 
     return {
@@ -71,10 +71,12 @@ async function molocoClient(env) {
     };
 }
 
+function validId(id) {
+    return typeof id === 'string' && id !== '0' && /^[A-Za-z0-9_-][A-Za-z0-9_.:-]*$/.test(id);
+}
+
 function requireId(id, label) {
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_.:-]*$/.test(id) || id === '0') {
-        throw new MolocoError(`Moloco 未返回有效的 ${label}。`);
-    }
+    if (!validId(id)) throw new MolocoError(`Moloco 未返回有效的 ${label}。`);
     return id;
 }
 
@@ -115,11 +117,41 @@ async function appleBundleId(input) {
     return bundleId;
 }
 
-function appIdentity(app) {
-    return {
-        id: requireId(app?.id, 'Publisher App ID'),
-        key: requireId(app?.sdk_properties?.app_key, 'App Key'),
-    };
+async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFromURL) {
+    const key = app.sdk_properties?.app_key;
+    if (validId(key)) return key;
+
+    async function readDetails() {
+        const { publisher_app: details } = await client.request(appPath, 'Moloco 应用详情查询');
+        if (details?.id !== app.id) throw new MolocoError('Moloco 返回的应用详情与已匹配的应用不一致。');
+        return details;
+    }
+
+    let details = await readDetails();
+    if (validId(details.sdk_properties?.app_key)) return details.sdk_properties.app_key;
+
+    // Older workbench requests omitted integration_type when registering SDK apps.
+    const sdk = details.sdk_properties;
+    const canRepair = input.create && details.disabled === true && details.publisher_id === publisherId
+        && details.title === input.app_name && details.app_bundle === input.storeId
+        && matchesStore(details, input, storeIdFromURL)
+        && [undefined, '', 'UNKNOWN_INTEGRATION_TYPE'].includes(details.integration_type)
+        && (input.platform === 'android' ? sdk?.package_name === input.storeId : validId(sdk?.package_name))
+        && !sdk?.app_key && !details.live_inventory_types?.length;
+    if (canRepair) {
+        const { publisher_app: updated } = await client.request(appPath, 'Moloco 补登记 SDK 集成类型', {
+            ...details,
+            integration_type: 'SDK',
+        }, 'PUT');
+        if (updated?.id === app.id && validId(updated.sdk_properties?.app_key)) return updated.sdk_properties.app_key;
+        details = await readDetails();
+    }
+
+    const appKey = details.sdk_properties?.app_key;
+    if (!validId(appKey)) {
+        throw new MolocoError('Moloco 已找到应用，但应用详情仍未返回 SDK App Key。请到 Publisher Portal 的应用详情核对。');
+    }
+    return appKey;
 }
 
 async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
@@ -136,6 +168,7 @@ async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
         category: input.category,
         store_url: input.download_url,
         app_bundle: input.storeId,
+        integration_type: 'SDK',
         sdk_properties: { package_name: packageName },
         is_subject_to_coppa: input.coppa,
         is_subject_to_ccpa: input.ccpa,
@@ -144,7 +177,7 @@ async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
 
     try {
         const { publisher_app: app } = await client.request('/publisher-apps', 'Moloco 创建应用', body);
-        appIdentity(app);
+        requireId(app?.id, 'Publisher App ID');
         return { app, created: true };
     } catch (error) {
         const status = error.upstreamStatus;
@@ -251,8 +284,10 @@ export async function processMolocoApp(env, input, storeIdFromURL) {
             ({ app, created } = await createApp(client, input, publisherId, listApps, storeIdFromURL));
         }
 
-        const { id, key } = appIdentity(app);
-        const listUnits = () => client.list(`/publisher-apps/${encodeURIComponent(id)}/ad-units`, 'ad_units', 'Moloco 广告位查询');
+        const id = requireId(app.id, 'Publisher App ID');
+        const appPath = `/publisher-apps/${encodeURIComponent(id)}`;
+        const key = await resolveAppKey(client, appPath, app, input, publisherId, storeIdFromURL);
+        const listUnits = () => client.list(`${appPath}/ad-units`, 'ad_units', 'Moloco 广告位查询');
         let placements;
         try {
             placements = await readPlacements(client, listUnits, publisherId, id, input.create);
