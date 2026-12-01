@@ -132,13 +132,17 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
 
     // Older workbench requests omitted integration_type when registering SDK apps.
     const sdk = details.sdk_properties;
+    const sdkPackage = sdk?.package_name;
+    const packageMatches = input.platform === 'android'
+        ? sdkPackage === input.storeId || (!sdkPackage && storeIdFromURL(details.store_url, 'android') === input.storeId)
+        : validId(sdkPackage);
     const checks = {
         disabled: details.disabled === true,
         publisherMatches: details.publisher_id === publisherId,
         titleMatches: details.title === input.app_name,
         storeMatches: details.app_bundle === input.storeId && matchesStore(details, input, storeIdFromURL),
         integrationUnspecified: [undefined, '', 'UNKNOWN_INTEGRATION_TYPE'].includes(details.integration_type),
-        packageMatches: input.platform === 'android' ? sdk?.package_name === input.storeId : validId(sdk?.package_name),
+        packageMatches,
         keyMissing: !sdk?.app_key,
         noLiveInventory: !details.live_inventory_types?.length,
     };
@@ -147,6 +151,7 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
         const { publisher_app: updated } = await client.request(appPath, 'Moloco 补登记 SDK 集成类型', {
             ...details,
             integration_type: 'SDK',
+            sdk_properties: { ...sdk, package_name: input.platform === 'android' ? input.storeId : sdkPackage },
         }, 'PUT');
         if (updated?.id === app.id && validId(updated.sdk_properties?.app_key)) return updated.sdk_properties.app_key;
         details = await readDetails();
@@ -160,6 +165,7 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
             repairSubmitted: Boolean(canRepair),
             integration: ['SDK', 'PAS'].includes(details.integration_type) ? details.integration_type : 'unspecified_or_unknown',
             keyPresentAfterCheck: Boolean(appKey),
+            sdkPackagePresent: Boolean(sdkPackage),
             checks,
         }));
         throw new MolocoError('Moloco 已找到应用，但应用详情仍未返回 SDK App Key。请到 Publisher Portal 的应用详情核对。');
