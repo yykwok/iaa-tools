@@ -132,12 +132,17 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
 
     // Older workbench requests omitted integration_type when registering SDK apps.
     const sdk = details.sdk_properties;
-    const canRepair = input.create && details.disabled === true && details.publisher_id === publisherId
-        && details.title === input.app_name && details.app_bundle === input.storeId
-        && matchesStore(details, input, storeIdFromURL)
-        && [undefined, '', 'UNKNOWN_INTEGRATION_TYPE'].includes(details.integration_type)
-        && (input.platform === 'android' ? sdk?.package_name === input.storeId : validId(sdk?.package_name))
-        && !sdk?.app_key && !details.live_inventory_types?.length;
+    const checks = {
+        disabled: details.disabled === true,
+        publisherMatches: details.publisher_id === publisherId,
+        titleMatches: details.title === input.app_name,
+        storeMatches: details.app_bundle === input.storeId && matchesStore(details, input, storeIdFromURL),
+        integrationUnspecified: [undefined, '', 'UNKNOWN_INTEGRATION_TYPE'].includes(details.integration_type),
+        packageMatches: input.platform === 'android' ? sdk?.package_name === input.storeId : validId(sdk?.package_name),
+        keyMissing: !sdk?.app_key,
+        noLiveInventory: !details.live_inventory_types?.length,
+    };
+    const canRepair = input.create && Object.values(checks).every(Boolean);
     if (canRepair) {
         const { publisher_app: updated } = await client.request(appPath, 'Moloco 补登记 SDK 集成类型', {
             ...details,
@@ -149,6 +154,14 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
 
     const appKey = details.sdk_properties?.app_key;
     if (!validId(appKey)) {
+        console.warn(JSON.stringify({
+            event: 'moloco_app_key_unconfirmed',
+            creationRequested: Boolean(input.create),
+            repairSubmitted: Boolean(canRepair),
+            integration: ['SDK', 'PAS'].includes(details.integration_type) ? details.integration_type : 'unspecified_or_unknown',
+            keyPresentAfterCheck: Boolean(appKey),
+            checks,
+        }));
         throw new MolocoError('Moloco 已找到应用，但应用详情仍未返回 SDK App Key。请到 Publisher Portal 的应用详情核对。');
     }
     return appKey;
