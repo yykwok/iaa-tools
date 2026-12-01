@@ -251,7 +251,7 @@ async function resolveAppKey(client, appPath, app, input, publisherId, publisher
     const sdkRegistered = details.integration_type === 'SDK' && details.publisher_id === publisherId
         && details.app_bundle === input.storeId && matchesStore(details, input, storeIdFromURL)
         && (input.platform === 'android' ? packageName === input.storeId : validId(packageName));
-    if (sdkRegistered && !input.create) {
+    if (sdkRegistered) {
         const legacyKey = await readScopedLegacyAppKey(client, appPath, details, input, publishers, storeIdFromURL);
         if (legacyKey) return legacyKey;
     }
