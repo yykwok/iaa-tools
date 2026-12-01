@@ -80,6 +80,13 @@ function requireId(id, label) {
     return id;
 }
 
+function readAppKey(app) {
+    const key = app?.sdk_properties?.app_key;
+    if (typeof key !== 'string') return '';
+    const trimmed = key.trim();
+    return validId(trimmed) && /[A-Za-z0-9]/.test(trimmed) && !/^0+$/.test(trimmed) ? trimmed : '';
+}
+
 export async function checkMolocoApi(env) {
     let payload;
     try {
@@ -118,8 +125,8 @@ async function appleBundleId(input) {
 }
 
 async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFromURL) {
-    const key = app.sdk_properties?.app_key;
-    if (validId(key)) return key;
+    const listedKey = readAppKey(app);
+    if (listedKey) return listedKey;
 
     async function readDetails() {
         const { publisher_app: details } = await client.request(appPath, 'Moloco 应用详情查询');
@@ -128,7 +135,8 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
     }
 
     let details = await readDetails();
-    if (validId(details.sdk_properties?.app_key)) return details.sdk_properties.app_key;
+    const detailKey = readAppKey(details);
+    if (detailKey) return detailKey;
 
     // Older workbench requests omitted integration_type when registering SDK apps.
     const sdk = details.sdk_properties;
@@ -153,24 +161,34 @@ async function resolveAppKey(client, appPath, app, input, publisherId, storeIdFr
             integration_type: 'SDK',
             sdk_properties: { ...sdk, package_name: input.platform === 'android' ? input.storeId : sdkPackage },
         }, 'PUT');
-        if (updated?.id === app.id && validId(updated.sdk_properties?.app_key)) return updated.sdk_properties.app_key;
+        const updatedKey = readAppKey(updated);
+        if (updated?.id === app.id && updatedKey) return updatedKey;
         details = await readDetails();
     }
 
-    const appKey = details.sdk_properties?.app_key;
-    if (!validId(appKey)) {
-        console.warn(JSON.stringify({
-            event: 'moloco_app_key_unconfirmed',
-            creationRequested: Boolean(input.create),
-            repairSubmitted: Boolean(canRepair),
-            integration: ['SDK', 'PAS'].includes(details.integration_type) ? details.integration_type : 'unspecified_or_unknown',
-            keyPresentAfterCheck: Boolean(appKey),
-            sdkPackagePresent: Boolean(sdkPackage),
-            checks,
-        }));
-        throw new MolocoError('Moloco 已找到应用，但应用详情仍未返回 SDK App Key。请到 Publisher Portal 的应用详情核对。');
-    }
-    return appKey;
+    const appKey = readAppKey(details);
+    if (appKey) return appKey;
+
+    const rawKey = details.sdk_properties?.app_key;
+    const packageName = details.sdk_properties?.package_name;
+    const sdkRegistered = details.integration_type === 'SDK' && details.publisher_id === publisherId
+        && details.app_bundle === input.storeId && matchesStore(details, input, storeIdFromURL)
+        && (input.platform === 'android' ? packageName === input.storeId : validId(packageName));
+    console.warn(JSON.stringify({
+        event: 'moloco_app_key_unconfirmed',
+        creationRequested: Boolean(input.create),
+        repairSubmitted: Boolean(canRepair),
+        integration: ['SDK', 'PAS'].includes(details.integration_type) ? details.integration_type : 'unspecified_or_unknown',
+        keyPresentAfterCheck: Boolean(rawKey),
+        keyType: typeof rawKey,
+        keyLength: typeof rawKey === 'string' ? rawKey.trim().length : undefined,
+        keyIsZero: rawKey === 0 || (typeof rawKey === 'string' && /^0+$/.test(rawKey.trim())),
+        sdkRegistered,
+        sdkPackagePresent: Boolean(sdkPackage),
+        checks,
+    }));
+    if (sdkRegistered) return '';
+    throw new MolocoError('Moloco 已找到应用，但 SDK 注册状态和 App Key 尚未确认。请在 Publisher Portal 核对。');
 }
 
 async function createApp(client, input, publisherId, listApps, storeIdFromURL) {
@@ -315,7 +333,10 @@ export async function processMolocoApp(env, input, storeIdFromURL) {
             const failed = failedPlacement(errorResult(error).message);
             placements = Object.fromEntries(formats.map(([formatKey]) => [formatKey, failed]));
         }
-        return { code: 200, data: { app_id: key, app_name: app.title || input.app_name, is_app_exists: !created, placements } };
+        return {
+            code: 200,
+            data: { app_id: key, app_key_pending: !key, app_name: app.title || input.app_name, is_app_exists: !created, placements },
+        };
     } catch (error) {
         return errorResult(error);
     }
