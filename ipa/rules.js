@@ -53,6 +53,11 @@ function identityChecks(info, expected) {
   const current = buildParts(build);
   if (!current) rows.push(error("构建号缺失或格式无效。应使用 1 至 3 段数字。", buildGuide));
   else rows.push(detail("构建号 · " + build, buildGuide));
+  if (expected.targetBuild && current) {
+    const target = buildParts(expected.targetBuild);
+    if (target && compareBuild(current, target) === 0) rows.push(detail("构建号与表格一致 · " + build, buildGuide));
+    else rows.push(error("构建号与表格不一致 · 包内 " + build + " ｜ 预期 " + expected.targetBuild, buildGuide));
+  }
   if (expected.build) {
     const previous = buildParts(expected.build);
     if (!previous) rows.push(review("上次上传的构建号格式无效，请输入同版本的数字构建号。", buildGuide));
@@ -64,10 +69,44 @@ function identityChecks(info, expected) {
   const name = string(info.CFBundleDisplayName) || string(info.CFBundleName);
   if (name) rows.push(detail("显示名称 · " + name));
   const missing = [["bundle", "Bundle ID"], ["version", "目标版本"], ["build", "上次构建号"]]
-    .filter(([key]) => !expected[key]).map(([, label]) => label);
+    .filter(([key]) => !expected[key] && (key !== "build" || !expected.targetBuild)).map(([, label]) => label);
   const summary = missing.length ? "待提供" + missing.join("、") + "后可继续比对。" : "已按填写的发行参数进行比对。";
   const group = section("包名与版本", summary, rows);
   if (missing.length && group.result === "ok") group.result = "review";
+  return group;
+}
+
+function releaseConfigChecks(data, expected) {
+  const rows = [];
+  const placements = expected.placements ?? [];
+  const settings = [
+    ["Firebase App ID", string(data.release?.firebase), expected.firebase, "GoogleService-Info.plist", "https://firebase.google.com/support/guides/init-options"],
+    ["AdMob App ID", string(data.info.GADApplicationIdentifier), expected.admob, "Info.plist", "https://developers.google.com/admob/ios/quick-start"],
+  ];
+  for (const [label, actual, target, file, source] of settings) {
+    if (actual && target && actual !== target) rows.push(error(label + " 不一致 · 包内 " + actual + " ｜ 表格 " + target, source));
+    else if (!actual && target) rows.push(review(label + " · 未从 " + file + " 读取，请核对实际初始化配置。表格值 " + target, source));
+    else if (actual) rows.push(detail(label + " · " + actual + (target ? " ｜ 与表格一致" : " ｜ 待提供表格参数"), source));
+  }
+  const max = data.release?.max;
+  const formats = { banner: "横幅", inter: "插屏", video: "激励视频" };
+  if (placements.length && !max) rows.push(review("未读取到可比对的 MAX 包内配置。表格中的 " + placements.length + " 个场景需人工核对。"));
+  for (const { type, scene, code } of placements) {
+    const label = ["MAX", formats[type], scene].filter(Boolean).join(" · ");
+    if (!max) { rows.push(detail(label + " · 表格 " + code)); continue; }
+    const units = max.units.filter(unit => unit.type === type);
+    const matchingScene = scene ? units.filter(unit => unit.id === scene) : units;
+    if (matchingScene.some(unit => unit.code.toLowerCase() === code)) rows.push(detail(label + " · " + code + " ｜ 与表格一致"));
+    else if (!units.length) rows.push(review(label + " · 包内未读取到该广告类型，请核对表格值 " + code));
+    else if (matchingScene.length) rows.push(error(label + " · 包内 " + [...new Set(matchingScene.map(unit => unit.code))].join("、") + " ｜ 表格 " + code));
+    else if (units.some(unit => unit.code.toLowerCase() === code)) rows.push(review(label + " · ID 已找到，请核对场景绑定 " + code));
+    else rows.push(review(label + " · 未找到同名场景或对应 ID，请核对表格值 " + code));
+  }
+  if (!rows.length) return null;
+  const compared = settings.some(([, , target]) => target) || placements.length;
+  const group = section("发行配置", compared ? "已按确认的表格参数校对。" : "已读取包内配置，导入参数表后可校对。", rows,
+    max && placements.length ? "MAX 包内配置来源 · " + max.path + "。实际触发场景请用送审版本验证。" : undefined);
+  if (!compared) group.result = "review";
   return group;
 }
 
@@ -234,6 +273,6 @@ function manualChecks() {
 }
 
 export function checkIPA(data, expected) {
-  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable), signingChecks(data),
-    privacyChecks(data), permissionChecks(data), manualChecks()];
+  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable), releaseConfigChecks(data, expected),
+    signingChecks(data), privacyChecks(data), permissionChecks(data), manualChecks()].filter(Boolean);
 }

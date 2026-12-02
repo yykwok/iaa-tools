@@ -17,7 +17,7 @@ export function normalize(text) {
   return text.normalize("NFKC").toLowerCase().replace(/[\s_./:()[\]·-]/g, "");
 }
 
-export function inspectAdLayout(cells) {
+export function inspectAdLayout(cells, targetPlatform = "android") {
   const rows = new Map(), cols = new Map(), lookup = new Map();
   for (const cell of cells) {
     for (const [axis, index] of [[rows, cell.r], [cols, cell.c]]) {
@@ -65,7 +65,7 @@ export function inspectAdLayout(cells) {
       }
       groups.push({group,platform});
       for (const {group,platform} of groups) {
-        if (!group.format || !group.unit || platform==="ios") continue;
+        if (!group.format || !group.unit || platform && platform!==targetPlatform) continue;
         for (const index of orderedLines) {
           if (index<=line) continue;
           if (bands.some(band=>band.line===index)) break;
@@ -76,7 +76,8 @@ export function inspectAdLayout(cells) {
           if ([format,unit].some(cell=>cell && Object.values(roles).some(role=>role.test(normalize(cell.text))))) break;
           if (!format || !unit) continue;
           const field=adFields.find(field=>formats[field.type]?.test(normalize(format.text)));
-          if (!field || !field.value.test(unit.text) || readPlatform(get(group.platform)?.text||"")==="ios") continue;
+          const rowPlatform = readPlatform(get(group.platform)?.text||"");
+          if (!field || !field.value.test(unit.text) || rowPlatform && rowPlatform!==targetPlatform) continue;
           pairs.push([
             {...format},
             ...(scene && /^[\p{L}\d_. -]{1,60}$/u.test(scene.text) ? [{...scene}] : []),

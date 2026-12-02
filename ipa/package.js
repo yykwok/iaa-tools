@@ -90,6 +90,30 @@ function provisionPlist(bytes) {
   return readPlist(new TextEncoder().encode(contents.slice(start, end + 8)));
 }
 
+async function releaseConfig(info, root, files, read, signal) {
+  const firebasePath = root + "GoogleService-Info.plist";
+  const result = { firebase: "", max: null };
+  if (files.includes(firebasePath)) {
+    try { result.firebase = readPlist(await read(firebasePath)).GOOGLE_APP_ID; }
+    catch { /* The comparison will report the value as unverified. */ }
+  }
+  const paths = files.filter(path => path.endsWith("/definit.sm"));
+  if (paths.length > 5 || typeof info.CFBundleIdentifier !== "string" || !info.CFBundleIdentifier) return result;
+  const found = [];
+  for (const path of paths) {
+    signal.throwIfAborted();
+    try {
+      const data = JSON.parse(new TextDecoder().decode(await read(path, 2 * MiB)));
+      if (data?.pack_name !== info.CFBundleIdentifier || !Array.isArray(data.ad_params)) continue;
+      const units = data.ad_params.filter(entry => typeof entry?.id === "string" && typeof entry.type === "string"
+        && typeof entry.code === "string" && /^[a-f0-9]{16}$/i.test(entry.code));
+      if (units.length) found.push({ path: path.slice(root.length), units });
+    } catch { /* Formats outside the known configuration are reviewed manually. */ }
+  }
+  if (found.length === 1) result.max = found[0];
+  return result;
+}
+
 export async function inspectIPA(file, signal) {
   const zip = await zipEntries(file, name => name.startsWith("Payload/") && !name.endsWith("/"),
     { kind: "IPA", duplicate: "IPA 中有重复的包内文件。" });
@@ -116,6 +140,7 @@ export async function inspectIPA(file, signal) {
     catch { result.profileUnreadable = true; }
   }
   const files = [...zip.keys()].filter(name => name.startsWith(root));
+  result.release = await releaseConfig(info, root, files, read, signal);
   const frameworks = new Set();
   for (const path of files) {
     const match = /(?:^|\/)([^/]+\.framework)\//.exec(path.slice(root.length));

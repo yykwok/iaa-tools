@@ -1,4 +1,13 @@
 #expected { display: grid; gap: 12px; }
 #expected input { margin-top: 4px; }
+.console .sheet-example a { color: var(--accent); text-decoration: underline; }
+#ipa-sheet-status:empty,#ipa-sheet-fields:empty,#ipa-sheet-placements:empty { display: none; }
+#ipa-sheet-choice[hidden] { display: none; }
+#ipa-sheet-fields { display: grid; gap: 12px; }
+.sheet-field small,.sheet-placement small { display: block; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.sheet-field :is(input,select) { margin-top: 4px; }
+.sheet-placement { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: 8px; padding: 6px 0; overflow-wrap: anywhere; }
+.console .sheet-placement input { width: auto; margin-top: 5px; }
+#ipa-sheet-source { margin-bottom: 0; overflow-wrap: anywhere; }
 .console .rule-source { margin: 0; padding-inline: 4px; font-size: .9rem; overflow-wrap: anywhere; }
 .console .rule-source a { color: var(--accent); text-decoration: underline; }

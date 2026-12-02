@@ -1,7 +1,8 @@
 import { bindFilePicker } from "../aab/file-picker.js";
 import { appendReportGroup } from "../preflight/report.js?v=1";
-import { inspectIPA } from "./package.js?v=1";
-import { checkIPA } from "./rules.js?v=1";
+import { inspectIPA } from "./package.js?v=2";
+import { checkIPA } from "./rules.js?v=2";
+import { setupIPASheet } from "./sheet.js?v=1";
 
 const picker = document.querySelector("#current");
 const fileStatus = document.querySelector("#current-state");
@@ -9,7 +10,7 @@ const expected = document.querySelector("#expected");
 const conclusion = document.querySelector("#conclusion");
 const placeholder = document.querySelector(".results-empty");
 const report = document.querySelector("#report");
-let active, current;
+let active, current, imported;
 
 function showConclusion(text, context, result) {
   const title = document.createElement("h2");
@@ -24,25 +25,29 @@ function showConclusion(text, context, result) {
 function render() {
   if (!current) return;
   const values = Object.fromEntries([...new FormData(expected)].map(([key, value]) => [key, value.trim()]));
+  if (imported) Object.assign(values, imported.values, { placements: imported.placements });
   const checks = checkIPA(current.data, values);
   const errors = checks.reduce((total, check) => total + check.errors, 0);
   const reviews = checks.reduce((total, check) => total + check.reviews, 0);
   const title = errors ? "包内检查发现 " + errors + " 项问题" : "已检查的包内项目未发现明确异常";
   const next = reviews ? "另有 " + reviews + " 项包内提示需核对，请继续完成人工送审清单。" : "请继续完成人工送审清单。";
   const version = current.data.info.CFBundleShortVersionString;
-  showConclusion(title + "。" + next, current.name + (typeof version === "string" && version ? " ｜ 版本 " + version : ""), errors ? "error" : "review");
-  const expanded = [...report.children].map(section => section.querySelector(".report-details")?.open);
+  const context = [current.name, typeof version === "string" && version && "版本 " + version, imported?.name].filter(Boolean).join(" ｜ ");
+  showConclusion(title + "。" + next, context, errors ? "error" : "review");
+  const expanded = new Set([...report.children].filter(section => section.querySelector(".report-details")?.open)
+    .map(section => section.querySelector("h2").textContent));
   report.replaceChildren();
-  checks.forEach(({ title, rows, result, summary, note }, index) => {
+  checks.forEach(({ title, rows, result, summary, note }) => {
     appendReportGroup(report, title, rows, result, summary, note);
     const details = report.lastElementChild.querySelector(".report-details");
-    if (details && expanded[index]) details.open = true;
+    if (details && expanded.has(title)) details.open = true;
   });
   report.hidden = false;
 }
 
 expected.addEventListener("change", render);
 expected.addEventListener("submit", event => { event.preventDefault(); render(); });
+setupIPASheet(selection => { imported = selection; render(); });
 
 bindFilePicker(picker, async file => {
   active?.abort();
