@@ -5,14 +5,15 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@e965/xlsx@0.20.3/dist/xlsx.full.min.js; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>AAB 传包预检 · yyk Console</title>
 <script src="../theme.js?v=review1"></script>
-<link rel="stylesheet" href="../console.css?v=review1"><link rel="stylesheet" href="page.css?v=summary1">
+<link rel="stylesheet" href="../console.css?v=review1"><link rel="stylesheet" href="page.css?v=split1">
 <script type="module" src="page.js?v=gp256"></script>
 </head>
 <body class="console">
 <nav class="dock" aria-label="主导航"><a class="brand" href="../" title="返回主页">yyk <span>Console</span></a><div class="dock-links"><a href="../reconciliation/">收入对账</a><a href="../ad-automation/">广告建位</a><a aria-current="page" href="./">AAB 预检</a></div></nav>
-<main class="workspace">
+<main class="workspace aab-workspace">
 <header><h1>AAB 传包预检</h1><p>在本机读取安装包，导入发行参数表，逐项核对表内预期值与包内实际值。</p></header>
-<section id="conclusion" class="sheet" role="status" hidden></section>
+<div class="aab-layout">
+<div class="aab-inputs">
 <section class="sheet"><h2>选择安装包</h2>
 <label class="picker">点击选择或拖入 AAB<input id="current" type="file" accept=".aab"><span id="current-state" role="status">再次拖入即可更换安装包</span></label>
 </section>
@@ -34,5 +35,12 @@
 <label>默认 Firebase App ID<input name="google_app_id"></label>
 <label>权限来源备注（人工记录）<input name="notes" placeholder="权限名及关联 SDK"></label>
 </div><p>填入新的游戏名称可另存配置。上传成功后，可在此更新基准构建号。</p><button type="submit">保存游戏配置</button><span id="saved" role="status"></span></form></details></section>
-<section id="report" aria-live="polite" hidden></section>
+</div>
+<section class="aab-results" aria-labelledby="results-title">
+<h2 id="results-title">预检结果</h2>
+<section id="conclusion" class="sheet" role="status" hidden></section>
+<p class="results-empty">选择 AAB 后，这里会显示预检结论和检查明细。</p>
+<div id="report" aria-live="polite" hidden></div>
+</section>
+</div>
 </main></body></html>
