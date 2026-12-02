@@ -1,3 +1,4 @@
+import { appendReportGroup } from "../preflight/report.js?v=1";
 import {adFields} from "./ad-fields.js?v=adheaders1";
 import {bindFilePicker} from "./file-picker.js";
 import {setupSheetImport} from "./sheet-import.js?v=cfds2-split";
@@ -45,7 +46,7 @@ function load(file) {
   readError="";
   render();
   status.textContent="正在读取 "+file.name;
-  const worker=new Worker("./worker.js?v=gp256",{type:"module"});
+  const worker=new Worker("./worker.js?v=gp256-zip1",{type:"module"});
   activeWorker=worker;
   function finish(result,error) {
     if (activeWorker!==worker) return;
@@ -282,76 +283,17 @@ function render() {
     + " ｜ " + comparisonCount + " 项预期值校对";
   conclusion.append(context);
 
-  function group(name, entries, result, summary, note) {
-    const section = document.createElement("section");
-    section.className = "sheet";
-    const heading = document.createElement("h2");
-    heading.textContent = name;
-    section.append(heading);
-    const overview = document.createElement("p");
-    overview.className = "section-result";
-    overview.dataset.result = result;
-    const label = document.createElement("strong");
-    label.textContent = {ok: "通过", review: "待核对", error: "发现问题"}[result];
-    overview.append(label, " ", summary);
-    section.append(overview);
-    const attention = document.createDocumentFragment();
-    const regular = document.createDocumentFragment();
-    for (const [message, status, source] of entries) {
-      const item = document.createElement("div");
-      item.className = "row";
-      if (status) item.dataset.result = status;
-      item.textContent = message;
-      if (source) {
-        const link = document.createElement("a");
-        link.href = source;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        const label = document.createElement("u");
-        label.textContent = "官方说明";
-        link.append(label);
-        item.append(" ｜ ", link);
-      }
-      (status ? attention : regular).append(item);
-    }
-    const hasAttention = attention.childElementCount > 0;
-    if (hasAttention) {
-      const visible = document.createElement("div");
-      visible.className = "report-attention";
-      visible.append(attention);
-      section.append(visible);
-    }
-    const detailCount = regular.childElementCount;
-    if (detailCount || note) {
-      const details = document.createElement("details");
-      details.className = "report-details";
-      const toggle = document.createElement("summary");
-      toggle.textContent = detailCount
-        ? "查看" + (hasAttention ? "其余 " : " ") + detailCount + " 项明细"
-        : "查看检查说明";
-      details.append(toggle);
-      if (note) {
-        const description = document.createElement("p");
-        description.className = "report-note";
-        description.textContent = note;
-        details.append(description);
-      }
-      details.append(regular);
-      section.append(details);
-    }
-    report.append(section);
-  }
-  group("Google Play 上架预检", googlePlay.rows, googlePlay.issues.length ? "error" : "review", googlePlay.summary,
+  appendReportGroup(report, "Google Play 上架预检", googlePlay.rows, googlePlay.issues.length ? "error" : "review", googlePlay.summary,
     "规则核验于 " + playPolicy.checkedOn + "，合规资料 v" + playPolicy.referenceVersion
     + "。适用于普通 Android 手机游戏。有原生库的游戏请在 16 KB 设备上验证运行。");
-  group("包名与版本", versions, versionIssues.length ? "error" : versionPending.length ? "review" : "ok", versionSummary);
-  group("Firebase 默认配置", firebase, firebaseIssue ? "error" : profile?.google_app_id ? "ok" : "review", firebaseSummary);
-  group("广告配置", adRows, adResult, adSummary, ads.source
+  appendReportGroup(report, "包名与版本", versions, versionIssues.length ? "error" : versionPending.length ? "review" : "ok", versionSummary);
+  appendReportGroup(report, "Firebase 默认配置", firebase, firebaseIssue ? "error" : profile?.google_app_id ? "ok" : "review", firebaseSummary);
+  appendReportGroup(report, "广告配置", adRows, adResult, adSummary, ads.source
     ? "游戏内触发点来源于 " + ads.source + "。AdMob App ID 来源于主模块清单。"
     : showAds ? "AdMob App ID 来源于主模块清单。" : "");
   const permissionSummary = attentionCount
     ? "有 " + attentionCount + " 项重点关注权限，请核对游戏和 SDK 是否需要。"
     : permissions.size ? "未发现重点关注权限。" : "各模块均未声明权限。";
-  group("清单权限 · " + permissions.size + " 项声明", rows, attentionCount ? "review" : "ok", permissionSummary,
+  appendReportGroup(report, "清单权限 · " + permissions.size + " 项声明", rows, attentionCount ? "review" : "ok", permissionSummary,
     "重点关注由工具的固定名单标记，覆盖电话状态、媒体与存储、定位、相机、麦克风、联系人、短信读取和通知。");
 }

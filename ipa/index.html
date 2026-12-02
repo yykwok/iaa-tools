@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>IPA 传包预检 · yyk Console</title>
+<script src="../theme.js?v=review1"></script>
+<link rel="stylesheet" href="../console.css?v=review1">
+<link rel="stylesheet" href="../preflight/layout.css?v=1">
+<link rel="stylesheet" href="page.css?v=1">
+<script type="module" src="page.js?v=1"></script>
+</head>
+<body class="console">
+<nav class="dock" aria-label="主导航">
+  <a class="brand" href="../" title="返回主页">yyk <span>Console</span></a>
+  <div class="dock-links"><a href="../reconciliation/">收入对账</a><a href="../ad-automation/">广告建位</a><a href="../aab/" aria-current="location">传包预检</a></div>
+</nav>
+<main class="workspace preflight-workspace">
+  <header>
+    <h1>IPA 传包预检</h1>
+    <p>在本机检查 iOS 安装包的版本、签名配置和上架风险。</p>
+    <nav class="platform-switch" aria-label="预检平台"><a href="../aab/">Android（AAB）</a><a href="./" aria-current="page">iOS（IPA）</a></nav>
+  </header>
+  <div class="preflight-layout">
+    <div class="preflight-inputs">
+      <section class="sheet">
+        <h2>选择安装包</h2>
+        <label class="picker">点击选择或拖入 IPA<input id="current" type="file" accept=".ipa"><span id="current-state" role="status">文件只在浏览器内处理</span></label>
+      </section>
+      <section class="sheet">
+        <h2>发行参数校对</h2>
+        <p>按需填写，选择 IPA 后自动比对。</p>
+        <form id="expected">
+          <label>预期 Bundle ID<input name="bundle" type="text" placeholder="com.company.game" maxlength="255" autocomplete="off" spellcheck="false"></label>
+          <label>目标版本<input name="version" type="text" placeholder="1.2.0" maxlength="40" autocomplete="off"></label>
+          <label>同版本上次上传的构建号<input name="build" type="text" placeholder="23" maxlength="40" autocomplete="off"></label>
+        </form>
+      </section>
+      <p class="rule-source">规则参考 <a href="https://github.com/mjmirza/app-store-compliance/tree/d48a5e16b556d0f8b6cc41bca851fb9d1579c978" target="_blank" rel="noopener noreferrer">App Store Compliance Playbook v2.5.6</a>。<br>本页规则核对于 2026-12-02。</p>
+    </div>
+    <section class="preflight-results" aria-labelledby="results-title">
+      <h2 id="results-title">预检结果</h2>
+      <section id="conclusion" class="sheet" role="status" hidden></section>
+      <p class="results-empty">选择 IPA 后，这里会显示预检结论和检查明细。</p>
+      <div id="report" class="ipa-report" aria-live="polite" hidden></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
