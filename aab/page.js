@@ -84,19 +84,19 @@ function playChecks(bundle) {
     : apiBelowMinimum ? "目标 API 低于上架要求" : "目标 API 达标";
   if (apiBelowMinimum) issues.push("Google Play 目标 API");
   rows.push(["目标 API · "+target+" ｜ 手机游戏新上架及更新要求 API "+playPolicy.phoneTargetApi
-    +" 起"+(minSdk ? " ｜ 最低支持 API "+minSdk : ""), apiBelowMinimum || !validApi, playPolicy.targetUrl]);
+    +" 起"+(minSdk ? " ｜ 最低支持 API "+minSdk : ""), apiBelowMinimum ? "error" : !validApi ? "review" : null, playPolicy.targetUrl]);
 
   let needsAlignmentReview = false;
   let alignmentSummary = "包内未发现原生库";
-  if (!native.nativeCount) rows.push(["16 KB · 包内未发现原生 .so 库。",false,playPolicy.pageSizeUrl]);
+  if (!native.nativeCount) rows.push(["16 KB · 包内未发现原生 .so 库。",null,playPolicy.pageSizeUrl]);
   else {
     const elfFailure=native.unaligned.length>0;
     if (elfFailure) issues.push("原生库 16 KB ELF 对齐");
     const passed=native.checked-native.unaligned.length;
     rows.push(["16 KB ELF · "+(native.checked ? passed+"/"+native.checked+" 个可读 64 位库达到对齐要求"
-      : "未读取到可检查的 64 位 ELF 库"),elfFailure || !native.checked,playPolicy.pageSizeUrl]);
-    for (const path of native.unaligned) rows.push(["对齐不足 · "+path,true]);
-    for (const path of native.unreadable) rows.push(["无法核验 ELF · "+path,true]);
+      : "未读取到可检查的 64 位 ELF 库"),elfFailure ? "error" : !native.checked ? "review" : null,playPolicy.pageSizeUrl]);
+    for (const path of native.unaligned) rows.push(["对齐不足 · "+path,"error"]);
+    for (const path of native.unreadable) rows.push(["无法核验 ELF · "+path,"review"]);
 
     const packagingFailure = native.zipAlignment === "4K" && (native.checked || native.unreadable.length);
     if (packagingFailure) issues.push("16 KB 打包对齐");
@@ -106,8 +106,9 @@ function playChecks(bundle) {
       "64K":"配置为 64 KB",
       compressed:"配置为压缩原生库，请核对生成 APK",
     };
+    const packagingNeedsReview = !native.zipAlignment || native.zipAlignment === "compressed" || native.zipAlignment === "4K";
     rows.push(["APK 打包对齐 · "+(packaging[native.zipAlignment] || "未读取到显式设置，请核对生成 APK"),
-      native.zipAlignment==="4K",playPolicy.pageSizeUrl]);
+      packagingFailure ? "error" : packagingNeedsReview ? "review" : null,playPolicy.pageSizeUrl]);
     needsAlignmentReview = !native.checked || native.unreadable.length > 0
       || !native.zipAlignment || native.zipAlignment === "compressed";
     alignmentSummary = elfFailure || packagingFailure ? "16 KB 对齐有问题"
@@ -116,22 +117,22 @@ function playChecks(bundle) {
   const adId=bundle.permissions.some(p=>p.name==="com.google.android.gms.permission.AD_ID");
   const adSignals=bundle.ads.appId || bundle.ads.units.length;
   rows.push([adSignals ? "包含广告 · 包内发现广告配置，请核对 Play Console 申报。"
-    : "包含广告 · 按游戏实际投放情况核对 Play Console 申报。",false,playPolicy.appContentUrl]);
+    : "包含广告 · 按游戏实际投放情况核对 Play Console 申报。",null,playPolicy.appContentUrl]);
   rows.push([adId ? "广告 ID · 清单声明了 AD_ID，请核对实际使用及申报。"
-    : "广告 ID · 清单未见 AD_ID 声明，请结合实际功能复核。",false,playPolicy.appContentUrl]);
-  rows.push(["数据安全 · 结合实际采集和第三方 SDK 行为核对申报。",false,playPolicy.dataSafetyUrl]);
+    : "广告 ID · 清单未见 AD_ID 声明，请结合实际功能复核。",null,playPolicy.appContentUrl]);
+  rows.push(["数据安全 · 结合实际采集和第三方 SDK 行为核对申报。",null,playPolicy.dataSafetyUrl]);
   rows.push(["包名注册 · 在 Play Console 核对开发者验证和包名注册状态。Android 安装保护自 2027 年 1 月起分批扩展至全球。",
-    false,playPolicy.developerVerificationUrl]);
+    null,playPolicy.developerVerificationUrl]);
   rows.push(["折叠屏截图 · 2027 年 4 月起，新游戏或更新商店页时需提交至少 3 张折叠屏截图，另需 1 张手机截图。",
-    false,playPolicy.foldableDatesUrl]);
+    null,playPolicy.foldableDatesUrl]);
   rows.push(["折叠屏适配 · 2027 年 8 月起，新游戏和游戏更新须满足 Tier 3。请在折叠屏上验证展开、旋转、分屏和关卡进度保留。",
-    false,playPolicy.foldableDatesUrl]);
+    null,playPolicy.foldableDatesUrl]);
   for (const {module, component, orientation, resizable} of largeScreenRestrictions) {
     const flags = [];
     if (orientation) flags.push("screenOrientation=" + orientation);
     if (!resizable) flags.push("resizeableActivity=false");
     rows.push(["清单适配提示 · " + module + " / " + component + " ｜ " + flags.join("、") + " ｜ 请实机复核",
-      true,playPolicy.gameQualityUrl]);
+      "review",playPolicy.gameQualityUrl]);
   }
   const needsLargeScreenReview = largeScreenRestrictions.length > 0;
   return {
@@ -162,7 +163,7 @@ function render() {
     if (issue) issues.push(title);
     if (expected) comparisonCount++;
     const detail = expected ? " ｜ 预期 " + expected + " ｜ " + (issue ? (actual ? "不一致" : "未读取") : "一致") : "";
-    rows.push([title + " · " + (actual || "未读取") + detail, Boolean(issue)]);
+    rows.push([title + " · " + (actual || "未读取") + detail, issue ? "error" : null]);
   }
 
   match("包名", bundle.pkg, profile?.pkg, true);
@@ -173,7 +174,7 @@ function render() {
     const higher = comparable && BigInt(bundle.code) > BigInt(profile.last);
     if (!higher) issues.push("构建号递增");
     comparisonCount++;
-    rows.push(["上次已上传构建号 " + profile.last + " ｜ " + (higher ? "已递增" : comparable ? "未递增" : "无法比较"), !higher]);
+    rows.push(["上次已上传构建号 " + profile.last + " ｜ " + (higher ? "已递增" : comparable ? "未递增" : "无法比较"), higher ? null : "error"]);
   }
   const versions = rows.splice(0);
   const versionIssues = issues.slice();
@@ -190,7 +191,6 @@ function render() {
 
   const firebaseIssueStart = issues.length;
   match("App ID", bundle.firebase.google_app_id, profile?.google_app_id);
-  if (!profile?.google_app_id) rows.push(["待提供预期 Firebase App ID。"]);
   const firebase = rows.splice(0);
   const firebaseIssue = issues.length > firebaseIssueStart;
   const firebaseSummary = profile?.google_app_id
@@ -210,7 +210,7 @@ function render() {
   if (showAds) {
     if (ads.note) {
       issues.push("广告配置");
-      rows.push([ads.note, true]);
+      rows.push([ads.note, "error"]);
     }
     match("AdMob App ID", ads.appId, profile?.admob_app_id);
     if (ads.appId && !profile?.admob_app_id) adPending.push("AdMob App ID");
@@ -230,7 +230,7 @@ function render() {
         const found = codes.has(expected);
         if (found) placementReview.push(label);
         else issues.push(label);
-        rows.push([label + " ｜ 预期 " + expected + " ｜ " + (found ? "已找到，需复核对应关系" : "未找到"), !found]);
+        rows.push([label + " ｜ 预期 " + expected + " ｜ " + (found ? "已找到，需复核对应关系" : "未找到"), found ? "review" : "error"]);
       } else {
         adPending.push(label);
       }
@@ -258,9 +258,8 @@ function render() {
     const focus = attention.test(p.name);
     if (focus) attentionCount++;
     const range = p.min === 23 ? "API 23 起声明" : "普通声明";
-    rows.push([[focus ? "重点关注" : "", p.name, p.module, range, p.max ? "上限 API " + p.max : "未声明上限"].filter(Boolean).join(" ｜ "), focus]);
+    rows.push([[focus ? "重点关注" : "", p.name, p.module, range, p.max ? "上限 API " + p.max : "未声明上限"].filter(Boolean).join(" ｜ "), focus ? "review" : null]);
   }
-  if (!permissions.size) rows.push(["包内模块清单未声明权限。"]);
   if (profile?.notes) rows.push(["权限来源备注 · " + profile.notes]);
 
   const googlePlay=playChecks(bundle);
@@ -296,14 +295,12 @@ function render() {
     label.textContent = {ok: "通过", review: "待核对", error: "发现问题"}[result];
     overview.append(label, " ", summary);
     section.append(overview);
-    if (note) {
-      const description = document.createElement("p");
-      description.textContent = note;
-      section.append(description);
-    }
-    for (const [message, warn, source] of entries) {
+    const attention = document.createDocumentFragment();
+    const regular = document.createDocumentFragment();
+    for (const [message, status, source] of entries) {
       const item = document.createElement("div");
-      item.className = warn ? "row warn" : "row";
+      item.className = "row";
+      if (status) item.dataset.result = status;
       item.textContent = message;
       if (source) {
         const link = document.createElement("a");
@@ -315,7 +312,32 @@ function render() {
         link.append(label);
         item.append(" ｜ ", link);
       }
-      section.append(item);
+      (status ? attention : regular).append(item);
+    }
+    const hasAttention = attention.childElementCount > 0;
+    if (hasAttention) {
+      const visible = document.createElement("div");
+      visible.className = "report-attention";
+      visible.append(attention);
+      section.append(visible);
+    }
+    const detailCount = regular.childElementCount;
+    if (detailCount || note) {
+      const details = document.createElement("details");
+      details.className = "report-details";
+      const toggle = document.createElement("summary");
+      toggle.textContent = detailCount
+        ? "查看" + (hasAttention ? "其余 " : " ") + detailCount + " 项明细"
+        : "查看检查说明";
+      details.append(toggle);
+      if (note) {
+        const description = document.createElement("p");
+        description.className = "report-note";
+        description.textContent = note;
+        details.append(description);
+      }
+      details.append(regular);
+      section.append(details);
     }
     report.append(section);
   }

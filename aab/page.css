@@ -29,7 +29,9 @@ label { display: block; font-weight: 600; }
 details { margin-top: 16px; } summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 form { margin-top: 12px; } .console button { padding: 8px 18px; cursor: pointer; margin: 12px 8px 0 0; }
 .row { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
-.warn { color: var(--warning); font-weight: 650; }
+.row[data-result] { font-weight: 650; }
+.row[data-result="error"] { color: var(--warning); }
+.row[data-result="review"] { color: var(--accent); }
 #sheet-status:empty { margin: 0; }
 
 @media (max-width:620px) { .pair { grid-template-columns: minmax(0,1fr); } }
@@ -57,7 +59,7 @@ form { margin-top: 12px; } .console button { padding: 8px 18px; cursor: pointer;
 
 .console .section-result {
   --result-color: var(--accent);
-  margin: 0 0 12px;
+  margin: 0;
   padding: 10px 14px;
   border-inline-start: 3px solid var(--result-color);
   border-radius: 8px;
@@ -67,3 +69,10 @@ form { margin-top: 12px; } .console button { padding: 8px 18px; cursor: pointer;
 .section-result[data-result="ok"] { --result-color: var(--success); }
 .section-result[data-result="error"] { --result-color: var(--warning); }
 .section-result strong { display: inline-block; margin-inline-end: .75em; color: var(--result-color); }
+
+#report > .sheet { padding-block: clamp(14px,1.4vw,20px); }
+#report h2 { margin-bottom: 8px; }
+.report-attention,.report-details { margin-top: 6px; }
+.report-attention > :first-child { border-top: 0; }
+.report-details > summary { padding-block: 10px; font-weight: 650; }
+.report-details > .report-note { margin: 0 0 10px; }
