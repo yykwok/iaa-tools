@@ -45,7 +45,7 @@ function load(file) {
   readError="";
   render();
   status.textContent="正在读取 "+file.name;
-  const worker=new Worker("./worker.js?v=gp1",{type:"module"});
+  const worker=new Worker("./worker.js?v=gp256",{type:"module"});
   activeWorker=worker;
   function finish(result,error) {
     if (activeWorker!==worker) return;
@@ -62,15 +62,19 @@ function load(file) {
 bindFilePicker(byId("current"),load);
 const attention=/^android\.permission\.(READ_PHONE_STATE|READ_PRIVILEGED_PHONE_STATE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|CAMERA|RECORD_AUDIO|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|POST_NOTIFICATIONS|READ_MEDIA_.*)$/;
 const playPolicy = {
-  checkedOn: "2026-11-25",
+  checkedOn: "2026-12-02",
+  referenceVersion: "2.5.6",
   phoneTargetApi: 36,
   targetUrl: "https://support.google.com/googleplay/android-developer/answer/11926878",
   pageSizeUrl: "https://developer.android.com/guide/practices/page-sizes",
   dataSafetyUrl: "https://support.google.com/googleplay/android-developer/answer/10787469",
   appContentUrl: "https://support.google.com/googleplay/android-developer/answer/9859455",
+  gameQualityUrl: "https://developer.android.com/games/large-screen/tier-3",
+  foldableDatesUrl: "https://developer.android.com/blog/posts/elevating-game-quality-foldables-large-screens-google-play",
+  developerVerificationUrl: "https://developer.android.com/blog/posts/android-developer-verification-2027",
 };
 function playChecks(bundle) {
-  const {minSdk,targetSdk,native}=bundle.play;
+  const {minSdk,targetSdk,native,largeScreenRestrictions=[]}=bundle.play;
   const issues=[];
   const rows=[];
   const validApi=/^\d+$/.test(targetSdk || "");
@@ -116,9 +120,25 @@ function playChecks(bundle) {
   rows.push([adId ? "广告 ID · 清单声明了 AD_ID，请核对实际使用及申报。"
     : "广告 ID · 清单未见 AD_ID 声明，请结合实际功能复核。",false,playPolicy.appContentUrl]);
   rows.push(["数据安全 · 结合实际采集和第三方 SDK 行为核对申报。",false,playPolicy.dataSafetyUrl]);
+  rows.push(["包名注册 · 在 Play Console 核对开发者验证和包名注册状态。Android 安装保护自 2027 年 1 月起分批扩展至全球。",
+    false,playPolicy.developerVerificationUrl]);
+  rows.push(["折叠屏截图 · 2027 年 4 月起，新游戏或更新商店页时需提交至少 3 张折叠屏截图，另需 1 张手机截图。",
+    false,playPolicy.foldableDatesUrl]);
+  rows.push(["折叠屏适配 · 2027 年 8 月起，新游戏和游戏更新须满足 Tier 3。请在折叠屏上验证展开、旋转、分屏和关卡进度保留。",
+    false,playPolicy.foldableDatesUrl]);
+  for (const {module, component, orientation, resizable} of largeScreenRestrictions) {
+    const flags = [];
+    if (orientation) flags.push("screenOrientation=" + orientation);
+    if (!resizable) flags.push("resizeableActivity=false");
+    rows.push(["清单适配提示 · " + module + " / " + component + " ｜ " + flags.join("、") + " ｜ 请实机复核",
+      true,playPolicy.gameQualityUrl]);
+  }
+  const needsLargeScreenReview = largeScreenRestrictions.length > 0;
   return {
-    rows, issues, needsReview: !validApi || needsAlignmentReview,
-    summary: apiSummary + "，" + alignmentSummary + "。Play Console 的包含广告、广告 ID 和数据安全申报待核对。",
+    rows, issues, needsReview: !validApi || needsAlignmentReview || needsLargeScreenReview,
+    summary: apiSummary + "，" + alignmentSummary + "。"
+      + (needsLargeScreenReview ? "发现 " + largeScreenRestrictions.length + " 处大屏适配配置需复核。" : "")
+      + "Play Console 申报和包名注册待人工核对。",
   };
 }
 function render() {
@@ -300,7 +320,8 @@ function render() {
     report.append(section);
   }
   group("Google Play 上架预检", googlePlay.rows, googlePlay.issues.length ? "error" : "review", googlePlay.summary,
-    "规则核验于 "+playPolicy.checkedOn+"。适用于普通 Android 手机游戏。有原生库的游戏请在 16 KB 设备上验证运行。");
+    "规则核验于 " + playPolicy.checkedOn + "，合规资料 v" + playPolicy.referenceVersion
+    + "。适用于普通 Android 手机游戏。有原生库的游戏请在 16 KB 设备上验证运行。");
   group("包名与版本", versions, versionIssues.length ? "error" : versionPending.length ? "review" : "ok", versionSummary);
   group("Firebase 默认配置", firebase, firebaseIssue ? "error" : profile?.google_app_id ? "ok" : "review", firebaseSummary);
   group("广告配置", adRows, adResult, adSummary, ads.source

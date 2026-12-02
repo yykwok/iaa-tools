@@ -149,6 +149,7 @@ function itemValue(item) {
   for (const n of [2,3,4]) if (item.has(n)) return str(nested(item,n),1);
   const prim=nested(item,7);
   for (const n of [6,7]) if (prim.has(n)) return String(one(prim,n));
+  if (prim.has(8)) return String(Boolean(one(prim,8)));
   if (item.has(1)) return {ref:one(nested(item,1),2) ?? str(nested(item,1),3)};
   return "";
 }
@@ -189,6 +190,13 @@ function element(bytes,resolve) {
   }
   return {name:str(el,3),attr:key=>attrs.get(key)||"",children:el.get(5)||[]};
 }
+const restrictedOrientations = new Map([
+  ["0", "landscape"], ["1", "portrait"], ["5", "nosensor"],
+  ["6", "sensorLandscape"], ["7", "sensorPortrait"],
+  ["8", "reverseLandscape"], ["9", "reversePortrait"],
+  ["11", "userLandscape"], ["12", "userPortrait"], ["14", "locked"],
+]);
+const restrictedOrientationNames = new Set(restrictedOrientations.values());
 async function readAdConfig(file, entry, packageName, ads) {
   if (!entry) return;
   try {
@@ -214,9 +222,10 @@ export async function inspect(file) {
   const dir=await entries(file), base="base/manifest/AndroidManifest.xml";
   if (!dir.has(base)) throw Error("未找到 base 模块清单，请选择 Android App Bundle（.aab）。");
   const table=dir.get("base/resources.pb"), resolve=resources(table && await extract(file,table));
-  const result={permissions:[],firebase:{},ads:{appId:"",units:[]},play:{},file:file.name};
+  const result={permissions:[],firebase:{},ads:{appId:"",units:[]},play:{largeScreenRestrictions:[]},file:file.name};
   for (const [path,entry] of dir) {
     if (!path.endsWith("AndroidManifest.xml")) continue;
+    const module = path.split("/")[0];
     const root=element(await extract(file,entry),resolve);
     if (root.name!=="manifest") throw Error("无法解析模块清单："+path);
     if (path===base) Object.assign(result,{pkg:root.attr("package"),code:root.attr("android:versionCode"),version:root.attr("android:versionName")});
@@ -226,16 +235,29 @@ export async function inspect(file) {
         result.play.minSdk=child.attr("android:minSdkVersion");
         result.play.targetSdk=child.attr("android:targetSdkVersion");
       }
-      if (path===base && child.name==="application") {
-        for (const metaBytes of child.children) {
-          const meta=element(metaBytes,resolve);
-          if (meta.name==="meta-data" && meta.attr("android:name")==="com.google.android.gms.ads.APPLICATION_ID") {
-            result.ads.appId=meta.attr("android:value");
+      if (child.name==="application") {
+        const restrictions = result.play.largeScreenRestrictions;
+        if (child.attr("android:resizeableActivity") === "false") {
+          restrictions.push({module, component: "application", resizable: false});
+        }
+        for (const componentBytes of child.children) {
+          const component = element(componentBytes, resolve);
+          if (path===base && component.name==="meta-data" && component.attr("android:name")==="com.google.android.gms.ads.APPLICATION_ID") {
+            result.ads.appId=component.attr("android:value");
+          }
+          if (component.name === "activity" && component.attr("android:enabled") !== "false") {
+            const raw = component.attr("android:screenOrientation");
+            const orientation = restrictedOrientations.get(raw) ?? raw;
+            const disallowsResize = component.attr("android:resizeableActivity") === "false";
+            if (restrictedOrientationNames.has(orientation) || disallowsResize) {
+              restrictions.push({module, component: component.attr("android:name") || "activity",
+                orientation: restrictedOrientationNames.has(orientation) ? orientation : "", resizable: !disallowsResize});
+            }
           }
         }
       }
       if (["uses-permission","uses-permission-sdk-23","uses-permission-sdk-m"].includes(child.name)) {
-        result.permissions.push({name:child.attr("android:name"),min:child.name==="uses-permission"?1:23,max:child.attr("android:maxSdkVersion"),module:path.split("/")[0]});
+        result.permissions.push({name:child.attr("android:name"),min:child.name==="uses-permission"?1:23,max:child.attr("android:maxSdkVersion"),module});
       }
     }
   }
