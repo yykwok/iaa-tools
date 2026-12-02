@@ -1,4 +1,4 @@
-.aab-workspace { max-width: 1760px; padding-inline: clamp(0px,1vw,18px); }
+.console .workspace.aab-workspace { max-width: 1760px; padding-inline: clamp(0px,1vw,18px); }
 .aab-workspace > header { padding: clamp(24px,3vw,42px) 0 18px; }
 .aab-workspace > header p { margin: 6px 0 0; }
 h1 { font-size: clamp(2.1rem,4vw,3.05rem); line-height: 1.12; letter-spacing: -.055em; margin: 0; }
