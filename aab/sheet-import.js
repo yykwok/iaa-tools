@@ -131,7 +131,7 @@ export function setupSheetImport(onApply) {
       if (values[key] && !value.test(values[key])) { status.textContent=label+" 的格式不正确。"; return; }
     }
     active=true;onApply({...values,game:choices[candidate.selectedIndex].name,source:fileName});
-    status.textContent="已使用本次表格参数。选择 AAB 后可在下方查看比对结果。";
+    status.textContent="已使用本次表格参数。选择 AAB 后即可查看比对结果。";
   };
   return {clearApplied(){if(active){active=false;status.textContent="已切换至本机配置。";}}};
 }
