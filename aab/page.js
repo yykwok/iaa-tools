@@ -63,12 +63,14 @@ function load(file) {
 bindFilePicker(byId("current"),load);
 const attention=/^android\.permission\.(READ_PHONE_STATE|READ_PRIVILEGED_PHONE_STATE|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|ACCESS_(FINE|COARSE|BACKGROUND)_LOCATION|CAMERA|RECORD_AUDIO|READ_CONTACTS|WRITE_CONTACTS|READ_SMS|POST_NOTIFICATIONS|READ_MEDIA_.*)$/;
 const playPolicy = {
-  checkedOn: "2026-12-02",
+  checkedOn: "2026-12-07",
   referenceVersion: "2.5.6",
   phoneTargetApi: 36,
   targetUrl: "https://support.google.com/googleplay/android-developer/answer/11926878",
   pageSizeUrl: "https://developer.android.com/guide/practices/page-sizes",
   dataSafetyUrl: "https://support.google.com/googleplay/android-developer/answer/10787469",
+  regionalAgeSignalsUrl: "https://developer.android.com/distribute/age-appropriate-experiences/regional-protections",
+  ageSignalsGuideUrl: "https://developer.android.com/google/play/age-signals/use-age-signals-api",
   appContentUrl: "https://support.google.com/googleplay/android-developer/answer/9859455",
   gameQualityUrl: "https://developer.android.com/games/large-screen/tier-3",
   foldableDatesUrl: "https://developer.android.com/blog/posts/elevating-game-quality-foldables-large-screens-google-play",
@@ -122,6 +124,10 @@ function playChecks(bundle) {
   rows.push([adId ? "广告 ID · 清单声明了 AD_ID，请核对实际使用及申报。"
     : "广告 ID · 清单未见 AD_ID 声明，请结合实际功能复核。",null,playPolicy.appContentUrl]);
   rows.push(["数据安全 · 结合实际采集和第三方 SDK 行为核对申报。",null,playPolicy.dataSafetyUrl]);
+  rows.push(["地区年龄信号 · 巴西及美国加州自 2027 年 1 月起按当地要求返回年龄段。美国阿拉巴马州目前由用户选择分享，后续核龄时间待定。面向这些地区发行时，请核对适用范围和实际处理流程。",
+    null,playPolicy.regionalAgeSignalsUrl]);
+  rows.push(["年龄信号接入 · 已接入的游戏可参考 0.0.6 指南，实测必须分享、自愿分享和未返回信号的场景。",
+    null,playPolicy.ageSignalsGuideUrl]);
   rows.push(["包名注册 · 在 Play Console 核对开发者验证和包名注册状态。Android 安装保护自 2027 年 1 月起分批扩展至全球。",
     null,playPolicy.developerVerificationUrl]);
   rows.push(["折叠屏截图 · 2027 年 4 月起，新游戏或更新商店页时需提交至少 3 张折叠屏截图，另需 1 张手机截图。",
