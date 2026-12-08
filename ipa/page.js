@@ -1,12 +1,13 @@
 import { bindFilePicker } from "../aab/file-picker.js";
 import { appendReportGroup } from "../preflight/report.js?v=1";
 import { inspectIPA } from "./package.js?v=2";
-import { checkIPA } from "./rules.js?v=2";
+import { checkIPA } from "./rules.js?v=3";
 import { setupIPASheet } from "./sheet.js?v=1";
 
 const picker = document.querySelector("#current");
 const fileStatus = document.querySelector("#current-state");
 const expected = document.querySelector("#expected");
+const deviceTargets = document.querySelector("#device-targets");
 const conclusion = document.querySelector("#conclusion");
 const placeholder = document.querySelector(".results-empty");
 const report = document.querySelector("#report");
@@ -26,6 +27,7 @@ function render() {
   if (!current) return;
   const values = Object.fromEntries([...new FormData(expected)].map(([key, value]) => [key, value.trim()]));
   if (imported) Object.assign(values, imported.values, { placements: imported.placements });
+  values.devices = [...deviceTargets.querySelectorAll("input:checked")].map(input => Number(input.value));
   const checks = checkIPA(current.data, values);
   const errors = checks.reduce((total, check) => total + check.errors, 0);
   const reviews = checks.reduce((total, check) => total + check.reviews, 0);
@@ -47,6 +49,7 @@ function render() {
 
 expected.addEventListener("change", render);
 expected.addEventListener("submit", event => { event.preventDefault(); render(); });
+deviceTargets.addEventListener("change", render);
 setupIPASheet(selection => { imported = selection; render(); });
 
 bindFilePicker(picker, async file => {

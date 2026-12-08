@@ -110,7 +110,30 @@ function releaseConfigChecks(data, expected) {
   return group;
 }
 
-function sdkChecks(info, executable) {
+const deviceFamilies = [[1, "iPhone"], [2, "iPad"]];
+const deviceGuide = apple + "/documentation/xcode/build-settings-reference#Targeted-Device-Families";
+
+function deviceChecks(info, targets, rows) {
+  const raw = info.UIDeviceFamily;
+  const families = Array.isArray(raw) ? raw : [raw];
+  if (!families.length || !families.every(value => Number.isInteger(value) && value > 0)) {
+    if (targets.length) rows.push(review("无法从包内确认已勾选设备的原生支持。请核对 Xcode 的目标设备设置。", deviceGuide));
+    return "未读到有效的设备声明。";
+  }
+
+  const supported = deviceFamilies.filter(([id]) => families.includes(id)).map(([, label]) => label);
+  const selected = deviceFamilies.filter(([id]) => targets.includes(id));
+  const missing = selected.filter(([id]) => !families.includes(id));
+  for (const [id, label] of missing) {
+    const compatibility = id === 2 && families.includes(1) ? "iPad 上的 iPhone 兼容模式需另行实机验证。" : "";
+    rows.push(error("已勾选 " + label + "，包内缺少该设备的原生支持声明。" + compatibility, deviceGuide));
+  }
+  rows.push(detail("设备声明（UIDeviceFamily） · " + families.join("、") + "。实际界面适配需实机验证。", deviceGuide));
+  const declared = supported.length ? "包内声明原生支持 " + supported.join("、") : "包内未声明 iPhone 或 iPad 原生支持";
+  return declared + (selected.length && !missing.length ? "，覆盖已勾选设备。" : "。");
+}
+
+function sdkChecks(info, executable, devices) {
   const rows = [];
   if (executable.missing) rows.push(error("找不到主应用的可执行文件。"));
   else if (executable.invalid) rows.push(error("主可执行文件的 Mach-O 头无法解析。"));
@@ -136,7 +159,8 @@ function sdkChecks(info, executable) {
   const hasLaunch = ["UILaunchStoryboardName", "UILaunchStoryboards", "UILaunchScreen", "UILaunchScreens"]
     .some(key => string(info[key]) || dict(info[key]) || Array.isArray(info[key]) && info[key].length);
   if (major >= 27 && !hasLaunch) rows.push(error("iOS 27 SDK 构建缺少启动画面配置。", apple + "/documentation/technotes/tn3208-preparing-your-apps-launch-screen-to-meet-app-store-requirements"));
-  return section("上架构建要求", "规则以本页核对日期为准。", rows,
+  const deviceSummary = deviceChecks(info, devices, rows);
+  return section("上架构建要求", deviceSummary + "规则以本页核对日期为准。", rows,
     "Apple 已公布 2027 年 4 月起的 iOS 27 SDK 及最低 iOS 15 要求。跨期提交请核对最新要求。");
 }
 
@@ -273,6 +297,6 @@ function manualChecks() {
 }
 
 export function checkIPA(data, expected) {
-  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable), releaseConfigChecks(data, expected),
+  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable, expected.devices ?? []), releaseConfigChecks(data, expected),
     signingChecks(data), privacyChecks(data), permissionChecks(data), manualChecks()].filter(Boolean);
 }
