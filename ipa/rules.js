@@ -112,35 +112,38 @@ function releaseConfigChecks(data, expected) {
 
 const deviceFamilies = [[1, "iPhone"], [2, "iPad"]];
 const deviceGuide = apple + "/documentation/xcode/build-settings-reference#Targeted-Device-Families";
+const duoGuide = apple + "/iphone-duo/prepare/";
 
-function deviceChecks(info, targets, rows) {
+function deviceRows(info, sdk) {
   const raw = info.UIDeviceFamily;
   const families = Array.isArray(raw) ? raw : [raw];
-  if (!families.length || !families.every(value => Number.isInteger(value) && value > 0)) {
-    if (targets.length) rows.push(review("无法从包内确认已勾选设备的原生支持。请核对 Xcode 的目标设备设置。", deviceGuide));
-    return "未读到有效的设备声明。";
-  }
+  const knownFamilies = families.length > 0 && families.every(value => Number.isInteger(value) && value > 0);
+  const rows = deviceFamilies.map(([id, label]) => {
+    const support = !knownFamilies ? "无法确认原生支持" : families.includes(id) ? "声明原生支持" : "未声明原生支持";
+    return [label + " · " + support, "info"];
+  });
 
-  const supported = deviceFamilies.filter(([id]) => families.includes(id)).map(([, label]) => label);
-  const selected = deviceFamilies.filter(([id]) => targets.includes(id));
-  const missing = selected.filter(([id]) => !families.includes(id));
-  for (const [id, label] of missing) {
-    const compatibility = id === 2 && families.includes(1) ? "iPad 上的 iPhone 兼容模式需另行实机验证。" : "";
-    rows.push(error("已勾选 " + label + "，包内缺少该设备的原生支持声明。" + compatibility, deviceGuide));
-  }
-  rows.push(detail("设备声明（UIDeviceFamily） · " + families.join("、") + "。实际界面适配需实机验证。", deviceGuide));
-  const declared = supported.length ? "包内声明原生支持 " + supported.join("、") : "包内未声明 iPhone 或 iPad 原生支持";
-  return declared + (selected.length && !missing.length ? "，覆盖已勾选设备。" : "。");
+  const sdkMajorMinor = sdk >>> 8; // Mach-O encodes major, minor, and patch as 16:8:8 bits.
+  let duo;
+  if (!knownFamilies) duo = "设备声明缺失或无效，无法判断布局";
+  else if (!families.includes(1)) duo = "包内未声明 iPhone 支持";
+  else if (!sdk) duo = "未能确认 iOS SDK 版本，无法判断布局";
+  else if (sdkMajorMinor >= (27 << 8) + 1) duo = "达到双屏原生布局 SDK 条件，实际适配待验证";
+  else if (sdkMajorMinor >= (27 << 8)) duo = "部分内屏布局（iOS 27.0 SDK）";
+  else duo = "旧 SDK 兼容布局";
+  rows.push(["iPhone Duo · " + duo, "info", duoGuide]);
+  rows.push(detail("设备声明（UIDeviceFamily） · " + (knownFamilies ? families.join("、") : "缺失或无效"), deviceGuide));
+  return rows;
 }
 
-function sdkChecks(info, executable, devices) {
+function sdkChecks(info, executable) {
+  const sdk = executable.device && executable.sdk ? executable.sdk : 0;
   const rows = [];
   if (executable.missing) rows.push(error("找不到主应用的可执行文件。"));
   else if (executable.invalid) rows.push(error("主可执行文件的 Mach-O 头无法解析。"));
   else if (executable.device === false) rows.push(error("主可执行文件缺少 iOS 真机 arm64 构建。请用真机目标重新归档。", submissions));
   else if (!executable.device) rows.push(review("无法从可执行文件确认 iOS 真机构建，请用 Xcode 验证归档。", submissions));
 
-  const sdk = executable.device && executable.sdk ? executable.sdk : 0;
   const major = sdk >>> 16;
   if (sdk) {
     const version = [major, (sdk >>> 8) & 255, sdk & 255].join(".").replace(/\.0$/, "");
@@ -159,8 +162,8 @@ function sdkChecks(info, executable, devices) {
   const hasLaunch = ["UILaunchStoryboardName", "UILaunchStoryboards", "UILaunchScreen", "UILaunchScreens"]
     .some(key => string(info[key]) || dict(info[key]) || Array.isArray(info[key]) && info[key].length);
   if (major >= 27 && !hasLaunch) rows.push(error("iOS 27 SDK 构建缺少启动画面配置。", apple + "/documentation/technotes/tn3208-preparing-your-apps-launch-screen-to-meet-app-store-requirements"));
-  const deviceSummary = deviceChecks(info, devices, rows);
-  return section("上架构建要求", deviceSummary + "规则以本页核对日期为准。", rows,
+  rows.push(...deviceRows(info, sdk));
+  return section("上架构建要求", "设备支持按包内声明和构建 SDK 判断。", rows,
     "Apple 已公布 2027 年 4 月起的 iOS 27 SDK 及最低 iOS 15 要求。跨期提交请核对最新要求。");
 }
 
@@ -297,6 +300,6 @@ function manualChecks() {
 }
 
 export function checkIPA(data, expected) {
-  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable, expected.devices ?? []), releaseConfigChecks(data, expected),
+  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable), releaseConfigChecks(data, expected),
     signingChecks(data), privacyChecks(data), permissionChecks(data), manualChecks()].filter(Boolean);
 }

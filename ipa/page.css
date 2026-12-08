@@ -1,11 +1,5 @@
 #expected { display: grid; gap: 12px; }
 #expected input { margin-top: 4px; }
-.device-targets { min-inline-size: 0; margin: 16px 0 0; padding: 0; border: 0; }
-.device-targets legend { padding: 0; font-weight: 650; }
-.device-options { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.device-options label { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; cursor: pointer; }
-.console .device-options input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; padding: 0; accent-color: var(--accent); }
-#device-targets-help { margin: 0; font-size: .875rem; }
 #ipa-sheet-status:empty,#ipa-sheet-fields:empty,#ipa-sheet-placements:empty { display: none; }
 #ipa-sheet-choice[hidden] { display: none; }
 #ipa-sheet-fields { display: grid; gap: 12px; }
