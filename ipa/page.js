@@ -1,7 +1,7 @@
 import { bindFilePicker } from "../aab/file-picker.js";
 import { appendReportGroup } from "../preflight/report.js?v=1";
-import { inspectIPA } from "./package.js?v=2";
-import { checkIPA } from "./rules.js?v=4";
+import { inspectIPA } from "./package.js?v=3";
+import { checkIPA } from "./rules.js?v=5";
 import { setupIPASheet } from "./sheet.js?v=1";
 
 const picker = document.querySelector("#current");

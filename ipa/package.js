@@ -1,5 +1,6 @@
 import { extractEntry, openEntry, zipEntries } from "../preflight/zip.js?v=1";
 import { readPlist } from "./plist.js?v=1";
+import { checkAppIcon } from "./app-icon.js?v=1";
 
 const KiB = 1024;
 const MiB = KiB * KiB;
@@ -140,6 +141,7 @@ export async function inspectIPA(file, signal) {
     catch { result.profileUnreadable = true; }
   }
   const files = [...zip.keys()].filter(name => name.startsWith(root));
+  result.appIcon = await checkAppIcon(info, files.map(path => path.slice(root.length)), (name, limit) => read(root + name, limit), signal);
   result.release = await releaseConfig(info, root, files, read, signal);
   const frameworks = new Set();
   for (const path of files) {

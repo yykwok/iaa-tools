@@ -113,6 +113,7 @@ function releaseConfigChecks(data, expected) {
 const deviceFamilies = [[1, "iPhone"], [2, "iPad"]];
 const deviceGuide = apple + "/documentation/xcode/build-settings-reference#Targeted-Device-Families";
 const duoGuide = apple + "/iphone-duo/prepare/";
+const iconGuide = apple + "/documentation/xcode/configuring-your-app-icon";
 
 function deviceRows(info, sdk) {
   const raw = info.UIDeviceFamily;
@@ -136,7 +137,7 @@ function deviceRows(info, sdk) {
   return rows;
 }
 
-function sdkChecks(info, executable) {
+function sdkChecks(info, executable, appIcon) {
   const sdk = executable.device && executable.sdk ? executable.sdk : 0;
   const rows = [];
   if (executable.missing) rows.push(error("找不到主应用的可执行文件。"));
@@ -162,6 +163,7 @@ function sdkChecks(info, executable) {
   const hasLaunch = ["UILaunchStoryboardName", "UILaunchStoryboards", "UILaunchScreen", "UILaunchScreens"]
     .some(key => string(info[key]) || dict(info[key]) || Array.isArray(info[key]) && info[key].length);
   if (major >= 27 && !hasLaunch) rows.push(error("iOS 27 SDK 构建缺少启动画面配置。", apple + "/documentation/technotes/tn3208-preparing-your-apps-launch-screen-to-meet-app-store-requirements"));
+  if (appIcon) rows.push(["App 图标 · " + appIcon.message, appIcon.status, iconGuide]);
   rows.push(...deviceRows(info, sdk));
   return section("上架构建要求", "设备支持按包内声明和构建 SDK 判断。", rows,
     "Apple 已公布 2027 年 4 月起的 iOS 27 SDK 及最低 iOS 15 要求。跨期提交请核对最新要求。");
@@ -300,6 +302,6 @@ function manualChecks() {
 }
 
 export function checkIPA(data, expected) {
-  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable), releaseConfigChecks(data, expected),
+  return [identityChecks(data.info, expected), sdkChecks(data.info, data.executable, data.appIcon), releaseConfigChecks(data, expected),
     signingChecks(data), privacyChecks(data), permissionChecks(data), manualChecks()].filter(Boolean);
 }
